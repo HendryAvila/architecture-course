@@ -11,21 +11,33 @@ import { module9ObservabilityTail } from './module9-observability-tail';
 import { module10MigrationCells } from './module10-migration-cells';
 import { EXPERT_ENRICHMENTS_1_4 } from './expert-enrichments-1-4';
 import { EXPERT_ENRICHMENTS_5_8 } from './expert-enrichments-5-8';
+import { FORMULA_GUIDES } from './formula-guides';
 
 const ENRICHMENT_MAP = {
   ...EXPERT_ENRICHMENTS_1_4,
   ...EXPERT_ENRICHMENTS_5_8,
 };
 
-function withExpertEnrichment(mod: CourseModule): CourseModule {
-  const enrich = ENRICHMENT_MAP[mod.id];
-  if (!enrich) return mod;
+function withFormulaGuides(mod: CourseModule): CourseModule {
   return {
     ...mod,
-    sourceIds: Array.from(new Set([...mod.sourceIds, ...enrich.extraSourceIds])),
-    visualBlueprints: [...(mod.visualBlueprints ?? []), ...enrich.visualBlueprints],
-    productionScenarios: [...(mod.productionScenarios ?? []), ...enrich.productionScenarios],
-    officialDocParams: [...(mod.officialDocParams ?? []), ...enrich.officialDocParams],
+    formulas: mod.formulas.map((f) => {
+      const guide = FORMULA_GUIDES[f.id];
+      return guide ? { ...f, ...guide } : f;
+    }),
+  };
+}
+
+function withExpertEnrichment(mod: CourseModule): CourseModule {
+  const withGuides = withFormulaGuides(mod);
+  const enrich = ENRICHMENT_MAP[withGuides.id];
+  if (!enrich) return withGuides;
+  return {
+    ...withGuides,
+    sourceIds: Array.from(new Set([...withGuides.sourceIds, ...enrich.extraSourceIds])),
+    visualBlueprints: [...(withGuides.visualBlueprints ?? []), ...enrich.visualBlueprints],
+    productionScenarios: [...(withGuides.productionScenarios ?? []), ...enrich.productionScenarios],
+    officialDocParams: [...(withGuides.officialDocParams ?? []), ...enrich.officialDocParams],
   };
 }
 
@@ -38,8 +50,8 @@ export const COURSE_MODULES: CourseModule[] = [
   withExpertEnrichment(module6EventDriven),
   withExpertEnrichment(module7DddHexagonal),
   withExpertEnrichment(module8MacroArchAi),
-  module9ObservabilityTail,
-  module10MigrationCells,
+  withExpertEnrichment(module9ObservabilityTail),
+  withExpertEnrichment(module10MigrationCells),
 ];
 
 export const ALL_FLASHCARDS: FlashcardSpec[] = COURSE_MODULES.flatMap((m) => m.flashcards);

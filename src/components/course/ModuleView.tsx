@@ -18,10 +18,10 @@ import {
 } from 'lucide-react';
 import { CourseModule, CourseNote, CourseProgress, ModulePhase } from '../../types/course';
 import { VERIFIED_SOURCES } from '../../data/sources';
-import { MathFormula } from '../ui/MathFormula';
 import { CodeBlock } from '../ui/CodeBlock';
 import { ArchitectureDiagram } from '../ui/ArchitectureDiagram';
 import { LabRouter } from '../labs/LabRouter';
+import { FormulaExplainerCard } from './FormulaExplainerCard';
 import { PoePanel } from './PoePanel';
 import { AgentAuditWorkbench } from './AgentAuditWorkbench';
 import { ModuleQuizPanel } from './ModuleQuizPanel';
@@ -305,42 +305,19 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
             </div>
           </section>
 
-          {/* Quantitative Formulas */}
+          {/* Quantitative Formulas with Plain-Spanish Intuition, Worked Examples & Calculators */}
           <section className="space-y-3">
-            <h2 className="text-base font-semibold text-white">
-              Ecuaciones y Cuantificación (Criterio con Números, no Intuición)
-            </h2>
+            <div>
+              <h2 className="text-base font-semibold text-white">
+                Ecuaciones Explicadas sin Fricción (Intuición + Ejemplos Paso a Paso)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Cada fórmula incluye su traducción directa a lenguaje de ingeniería, qué hace cada bloque, un ejemplo numérico de producción y calculadora interactiva para probar con tus propios datos.
+              </p>
+            </div>
             <div className="space-y-4">
               {module.formulas.map((f) => (
-                <div
-                  key={f.id}
-                  className="rounded-xl border border-slate-800 bg-slate-900/80 p-5"
-                >
-                  <div className="text-xs font-semibold uppercase tracking-wider text-violet-300">
-                    {f.name}
-                  </div>
-                  <div className="my-3 rounded-lg border border-slate-800 bg-slate-950/80 px-4 py-3">
-                    <MathFormula latex={f.latex} />
-                  </div>
-                  <p className="text-xs leading-relaxed text-slate-300">{f.meaning}</p>
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {f.variables.map((vr) => (
-                      <div
-                        key={vr.symbol}
-                        className="rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2 text-xs text-slate-300"
-                      >
-                        <span className="mr-2 font-mono font-semibold text-cyan-300">
-                          {vr.symbol}
-                        </span>
-                        <span>{vr.description}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-950/20 p-3 text-xs leading-relaxed text-emerald-100">
-                    <strong className="text-emerald-300">Implicación práctica: </strong>
-                    {f.insight}
-                  </div>
-                </div>
+                <FormulaExplainerCard key={f.id} formula={f} />
               ))}
             </div>
           </section>

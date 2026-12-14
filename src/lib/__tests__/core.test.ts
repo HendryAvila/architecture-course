@@ -229,4 +229,16 @@ describe('Curriculum, Official Docs & Theme System Integrity', () => {
     expect(cardIds.size).toBe(ALL_FLASHCARDS.length);
     expect(ALL_FLASHCARDS.length).toBe(31);
   });
+
+  it('provides accessible plain-Spanish guides, worked examples & mental shortcuts for 100% of formulas', () => {
+    const allFormulas = COURSE_MODULES.flatMap((m) => m.formulas);
+    expect(allFormulas.length).toBe(23);
+    for (const f of allFormulas) {
+      expect(f.plainReading?.length ?? 0, `Missing plainReading for ${f.id}`).toBeGreaterThan(40);
+      expect(f.intuitionParts?.length ?? 0, `Missing intuitionParts for ${f.id}`).toBeGreaterThanOrEqual(1);
+      expect(f.workedExample?.steps.length ?? 0, `Missing workedExample steps for ${f.id}`).toBeGreaterThanOrEqual(2);
+      expect(f.workedExample?.conclusion.length ?? 0, `Missing conclusion for ${f.id}`).toBeGreaterThan(20);
+      expect(f.mentalShortcut?.length ?? 0, `Missing mentalShortcut for ${f.id}`).toBeGreaterThan(20);
+    }
+  });
 });

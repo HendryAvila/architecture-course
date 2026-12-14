@@ -267,11 +267,19 @@
 [data-theme="light-crisp"] .bg-emerald-950\/15 {
   background-color: rgba(5, 150, 105, 0.09) !important;
 }
+[data-theme="light-soft"] .bg-sky-950\/25,
+[data-theme="light-soft"] .bg-sky-950\/20,
+[data-theme="light-crisp"] .bg-sky-950\/25,
+[data-theme="light-crisp"] .bg-sky-950\/20 {
+  background-color: rgba(2, 132, 199, 0.08) !important;
+}
 [data-theme="light-soft"] .bg-amber-950\/35,
 [data-theme="light-soft"] .bg-amber-950\/30,
+[data-theme="light-soft"] .bg-amber-950\/25,
 [data-theme="light-soft"] .bg-amber-950\/20,
 [data-theme="light-crisp"] .bg-amber-950\/35,
 [data-theme="light-crisp"] .bg-amber-950\/30,
+[data-theme="light-crisp"] .bg-amber-950\/25,
 [data-theme="light-crisp"] .bg-amber-950\/20 {
   background-color: rgba(217, 119, 6, 0.09) !important;
 }

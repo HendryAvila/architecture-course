@@ -35,11 +35,30 @@ export interface VerifiedSource {
   keyTakeaway: string;
 }
 
+export interface FormulaWorkedExample {
+  scenario: string;
+  steps: {
+    label: string;
+    calculation: string;
+    takeaway?: string;
+  }[];
+  conclusion: string;
+}
+
+export interface FormulaIntuitionPart {
+  piece: string;
+  role: string;
+}
+
 export interface FormulaSpec {
   id: string;
   name: string;
   latex: string;
   meaning: string;
+  plainReading?: string;
+  intuitionParts?: FormulaIntuitionPart[];
+  workedExample?: FormulaWorkedExample;
+  mentalShortcut?: string;
   variables: { symbol: string; description: string }[];
   insight: string;
 }
