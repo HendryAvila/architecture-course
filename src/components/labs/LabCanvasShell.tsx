@@ -2,6 +2,7 @@ import React, { Component, ReactNode, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Grid } from '@react-three/drei';
 import { Pause, Play, RotateCcw, Box, AlertTriangle } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -86,6 +87,8 @@ export const LabCanvasShell: React.FC<LabCanvasShellProps> = ({
   children,
 }) => {
   const [cameraKey, setCameraKey] = useState(0);
+  const { theme } = useTheme();
+  const s3d = theme.scene3d;
 
   return (
     <div className="space-y-4">
@@ -145,7 +148,10 @@ export const LabCanvasShell: React.FC<LabCanvasShellProps> = ({
       </div>
 
       {/* 3D WebGL Observatory Stage */}
-      <div className="relative h-[440px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#060a14] shadow-2xl sm:h-[490px]">
+      <div
+        className="relative h-[440px] w-full overflow-hidden rounded-xl border border-slate-800 shadow-2xl sm:h-[490px]"
+        style={{ backgroundColor: s3d.canvasBg }}
+      >
         <WebGLErrorBoundary>
           <Canvas
             key={cameraKey}
@@ -154,11 +160,11 @@ export const LabCanvasShell: React.FC<LabCanvasShellProps> = ({
             camera={{ position: cameraPosition, fov: cameraFov, near: 0.1, far: 120 }}
             gl={{ antialias: true, powerPreference: 'high-performance' }}
           >
-            <color attach="background" args={['#060a14']} />
-            <fog attach="fog" args={['#060a14', 26, 56]} />
-            <hemisphereLight args={['#dbeafe', '#1e293b', 1.35]} />
-            <ambientLight intensity={0.75} />
-            <directionalLight position={[10, 16, 12]} intensity={1.35} color="#f8fafc" />
+            <color attach="background" args={[s3d.canvasBg]} />
+            <fog attach="fog" args={[s3d.fogColor, 26, 56]} />
+            <hemisphereLight args={[s3d.hemiSky, s3d.hemiGround, s3d.hemiIntensity]} />
+            <ambientLight intensity={s3d.ambientIntensity} />
+            <directionalLight position={[10, 16, 12]} intensity={s3d.dirIntensity} color="#f8fafc" />
             <directionalLight position={[-10, 9, 10]} intensity={0.8} color="#bae6fd" />
             <pointLight position={[0, 8, -9]} intensity={0.75} color="#818cf8" />
 
@@ -167,10 +173,10 @@ export const LabCanvasShell: React.FC<LabCanvasShellProps> = ({
               args={[32, 32]}
               cellSize={1}
               cellThickness={0.5}
-              cellColor="#132038"
+              cellColor={s3d.gridCell}
               sectionSize={4}
               sectionThickness={1}
-              sectionColor="#1e3a5f"
+              sectionColor={s3d.gridSection}
               fadeDistance={28}
               fadeStrength={1.2}
             />

@@ -2,16 +2,85 @@
 @import "katex/dist/katex.min.css";
 
 @layer base {
-  :root {
+  :root,
+  [data-theme="observatory-dark"] {
     --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
     --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --app-bg: #080c15;
+    --app-sidebar: rgba(7, 11, 19, 0.96);
+    --app-surface: rgba(15, 23, 42, 0.78);
+    --app-surface-strong: rgba(15, 23, 42, 0.94);
+    --app-surface-inset: rgba(2, 6, 23, 0.72);
+    --app-border: #1e293b;
+    --app-grid: rgba(30, 41, 59, 0.28);
+    --app-text: #e2e8f0;
+    --app-katex: #e2e8f0;
+    --scroll-track: #0b1120;
+    --scroll-thumb: #1e293b;
+  }
+
+  [data-theme="midnight-oled"] {
+    --app-bg: #020408;
+    --app-sidebar: rgba(3, 5, 10, 0.98);
+    --app-surface: rgba(10, 15, 26, 0.88);
+    --app-surface-strong: rgba(12, 18, 30, 0.97);
+    --app-surface-inset: rgba(2, 4, 8, 0.9);
+    --app-border: #182234;
+    --app-grid: rgba(24, 34, 52, 0.34);
+    --app-text: #f1f5f9;
+    --app-katex: #f1f5f9;
+    --scroll-track: #020408;
+    --scroll-thumb: #1e293b;
+  }
+
+  [data-theme="nord-slate"] {
+    --app-bg: #1d2330;
+    --app-sidebar: rgba(30, 36, 48, 0.97);
+    --app-surface: rgba(40, 49, 66, 0.85);
+    --app-surface-strong: rgba(44, 54, 72, 0.96);
+    --app-surface-inset: rgba(26, 32, 44, 0.78);
+    --app-border: #3b475e;
+    --app-grid: rgba(76, 86, 106, 0.26);
+    --app-text: #eceff4;
+    --app-katex: #eceff4;
+    --scroll-track: #1d2330;
+    --scroll-thumb: #434c5e;
+  }
+
+  [data-theme="light-soft"] {
+    --app-bg: #f4efe6;
+    --app-sidebar: #ede6d9;
+    --app-surface: #fcfaf5;
+    --app-surface-strong: #ffffff;
+    --app-surface-inset: #f2ece1;
+    --app-border: #dcd2c0;
+    --app-grid: rgba(168, 154, 130, 0.22);
+    --app-text: #1f2933;
+    --app-katex: #1f2933;
+    --scroll-track: #ebe3d5;
+    --scroll-thumb: #c8bca7;
+  }
+
+  [data-theme="light-crisp"] {
+    --app-bg: #f1f5f9;
+    --app-sidebar: #ffffff;
+    --app-surface: #ffffff;
+    --app-surface-strong: #ffffff;
+    --app-surface-inset: #f8fafc;
+    --app-border: #cbd5e1;
+    --app-grid: rgba(148, 163, 184, 0.25);
+    --app-text: #0f172a;
+    --app-katex: #0f172a;
+    --scroll-track: #e2e8f0;
+    --scroll-thumb: #94a3b8;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #080c15;
-    color: #e2e8f0;
+    background-color: var(--app-bg);
+    color: var(--app-text);
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4 {
@@ -30,21 +99,17 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: var(--scroll-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: var(--scroll-thumb);
   border-radius: 4px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #334155;
-}
-
-/* KaTeX readability on dark canvas */
+/* KaTeX readability across all 5 themes */
 .katex {
-  color: #e2e8f0;
+  color: var(--app-katex);
   font-size: 1.05em;
 }
 
@@ -57,8 +122,304 @@
 
 /* Subtle engineering grid background */
 .bg-observatory-grid {
+  background-color: var(--app-bg) !important;
   background-image:
-    linear-gradient(to right, rgba(30, 41, 59, 0.28) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 41, 59, 0.28) 1px, transparent 1px);
+    linear-gradient(to right, var(--app-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--app-grid) 1px, transparent 1px);
   background-size: 36px 36px;
+}
+
+/* ============================================================================
+   Theme Surface & Contrast Adaptations (Nord, Midnight OLED, Light Soft, Light Crisp)
+   Preserves dark terminal aesthetics inside .code-block-terminal and 3D floating badges.
+   ============================================================================ */
+
+/* Midnight OLED & Nord Slate surface tuning */
+[data-theme="midnight-oled"] aside,
+[data-theme="nord-slate"] aside {
+  background-color: var(--app-sidebar) !important;
+  border-color: var(--app-border) !important;
+}
+
+[data-theme="nord-slate"] .bg-slate-900\/75,
+[data-theme="nord-slate"] .bg-slate-900\/70,
+[data-theme="nord-slate"] .bg-slate-900\/80,
+[data-theme="nord-slate"] .bg-slate-900\/60,
+[data-theme="nord-slate"] .bg-slate-900\/90,
+[data-theme="nord-slate"] .bg-slate-900 {
+  background-color: var(--app-surface) !important;
+}
+
+[data-theme="nord-slate"] .bg-slate-950\/70,
+[data-theme="nord-slate"] .bg-slate-950\/75,
+[data-theme="nord-slate"] .bg-slate-950\/65,
+[data-theme="nord-slate"] .bg-slate-950\/60,
+[data-theme="nord-slate"] .bg-slate-950\/80,
+[data-theme="nord-slate"] .bg-slate-950\/50,
+[data-theme="nord-slate"] .bg-slate-950 {
+  background-color: var(--app-surface-inset) !important;
+}
+
+[data-theme="nord-slate"] .border-slate-800,
+[data-theme="nord-slate"] .border-slate-800\/90,
+[data-theme="nord-slate"] .border-slate-800\/80 {
+  border-color: var(--app-border) !important;
+}
+
+[data-theme="midnight-oled"] .bg-slate-900\/75,
+[data-theme="midnight-oled"] .bg-slate-900\/70,
+[data-theme="midnight-oled"] .bg-slate-900\/80,
+[data-theme="midnight-oled"] .bg-slate-900\/60 {
+  background-color: var(--app-surface) !important;
+}
+
+/* Light Soft & Light Crisp comprehensive readable design tokens */
+[data-theme="light-soft"] aside,
+[data-theme="light-crisp"] aside,
+[data-theme="light-soft"] header,
+[data-theme="light-crisp"] header {
+  background-color: var(--app-sidebar) !important;
+  border-color: var(--app-border) !important;
+  color: var(--app-text) !important;
+}
+
+[data-theme="light-soft"] .bg-\[\#080c15\],
+[data-theme="light-soft"] .bg-\[\#080c15\]\/95,
+[data-theme="light-soft"] .bg-\[\#080c15\]\/90,
+[data-theme="light-crisp"] .bg-\[\#080c15\],
+[data-theme="light-crisp"] .bg-\[\#080c15\]\/95,
+[data-theme="light-crisp"] .bg-\[\#080c15\]\/90 {
+  background-color: var(--app-sidebar) !important;
+}
+
+[data-theme="light-soft"] .bg-slate-900,
+[data-theme="light-soft"] .bg-slate-900\/90,
+[data-theme="light-soft"] .bg-slate-900\/80,
+[data-theme="light-soft"] .bg-slate-900\/75,
+[data-theme="light-soft"] .bg-slate-900\/70,
+[data-theme="light-soft"] .bg-slate-900\/60,
+[data-theme="light-soft"] .bg-gradient-to-br,
+[data-theme="light-crisp"] .bg-slate-900,
+[data-theme="light-crisp"] .bg-slate-900\/90,
+[data-theme="light-crisp"] .bg-slate-900\/80,
+[data-theme="light-crisp"] .bg-slate-900\/75,
+[data-theme="light-crisp"] .bg-slate-900\/70,
+[data-theme="light-crisp"] .bg-slate-900\/60,
+[data-theme="light-crisp"] .bg-gradient-to-br {
+  background-image: none !important;
+  background-color: var(--app-surface) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light-soft"] .bg-slate-950,
+[data-theme="light-soft"] .bg-slate-950\/95,
+[data-theme="light-soft"] .bg-slate-950\/90,
+[data-theme="light-soft"] .bg-slate-950\/88,
+[data-theme="light-soft"] .bg-slate-950\/80,
+[data-theme="light-soft"] .bg-slate-950\/75,
+[data-theme="light-soft"] .bg-slate-950\/70,
+[data-theme="light-soft"] .bg-slate-950\/65,
+[data-theme="light-soft"] .bg-slate-950\/60,
+[data-theme="light-soft"] .bg-slate-950\/50,
+[data-theme="light-soft"] .bg-slate-950\/40,
+[data-theme="light-soft"] .bg-slate-800,
+[data-theme="light-soft"] .bg-slate-800\/90,
+[data-theme="light-soft"] .bg-slate-800\/80,
+[data-theme="light-soft"] .bg-slate-800\/70,
+[data-theme="light-crisp"] .bg-slate-950,
+[data-theme="light-crisp"] .bg-slate-950\/95,
+[data-theme="light-crisp"] .bg-slate-950\/90,
+[data-theme="light-crisp"] .bg-slate-950\/88,
+[data-theme="light-crisp"] .bg-slate-950\/80,
+[data-theme="light-crisp"] .bg-slate-950\/75,
+[data-theme="light-crisp"] .bg-slate-950\/70,
+[data-theme="light-crisp"] .bg-slate-950\/65,
+[data-theme="light-crisp"] .bg-slate-950\/60,
+[data-theme="light-crisp"] .bg-slate-950\/50,
+[data-theme="light-crisp"] .bg-slate-950\/40,
+[data-theme="light-crisp"] .bg-slate-800,
+[data-theme="light-crisp"] .bg-slate-800\/90,
+[data-theme="light-crisp"] .bg-slate-800\/80,
+[data-theme="light-crisp"] .bg-slate-800\/70 {
+  background-color: var(--app-surface-inset) !important;
+}
+
+/* Soft semantic callout fills in light themes */
+[data-theme="light-soft"] .bg-cyan-950\/20,
+[data-theme="light-crisp"] .bg-cyan-950\/20 {
+  background-color: rgba(8, 145, 178, 0.08) !important;
+}
+[data-theme="light-soft"] .bg-emerald-950\/30,
+[data-theme="light-soft"] .bg-emerald-950\/25,
+[data-theme="light-soft"] .bg-emerald-950\/20,
+[data-theme="light-soft"] .bg-emerald-950\/15,
+[data-theme="light-crisp"] .bg-emerald-950\/30,
+[data-theme="light-crisp"] .bg-emerald-950\/25,
+[data-theme="light-crisp"] .bg-emerald-950\/20,
+[data-theme="light-crisp"] .bg-emerald-950\/15 {
+  background-color: rgba(5, 150, 105, 0.08) !important;
+}
+[data-theme="light-soft"] .bg-amber-950\/30,
+[data-theme="light-soft"] .bg-amber-950\/20,
+[data-theme="light-crisp"] .bg-amber-950\/30,
+[data-theme="light-crisp"] .bg-amber-950\/20 {
+  background-color: rgba(217, 119, 6, 0.09) !important;
+}
+[data-theme="light-soft"] .bg-rose-950\/30,
+[data-theme="light-soft"] .bg-rose-950\/25,
+[data-theme="light-soft"] .bg-rose-950\/95,
+[data-theme="light-soft"] .bg-rose-950\/90,
+[data-theme="light-crisp"] .bg-rose-950\/30,
+[data-theme="light-crisp"] .bg-rose-950\/25,
+[data-theme="light-crisp"] .bg-rose-950\/95,
+[data-theme="light-crisp"] .bg-rose-950\/90 {
+  background-color: rgba(225, 29, 72, 0.09) !important;
+}
+[data-theme="light-soft"] .bg-violet-950\/20,
+[data-theme="light-crisp"] .bg-violet-950\/20 {
+  background-color: rgba(124, 58, 237, 0.08) !important;
+}
+
+/* Borders in light themes */
+[data-theme="light-soft"] .border-slate-800,
+[data-theme="light-soft"] .border-slate-800\/90,
+[data-theme="light-soft"] .border-slate-800\/80,
+[data-theme="light-soft"] .border-slate-700,
+[data-theme="light-soft"] .border-slate-700\/90,
+[data-theme="light-soft"] .border-slate-700\/80,
+[data-theme="light-crisp"] .border-slate-800,
+[data-theme="light-crisp"] .border-slate-800\/90,
+[data-theme="light-crisp"] .border-slate-800\/80,
+[data-theme="light-crisp"] .border-slate-700,
+[data-theme="light-crisp"] .border-slate-700\/90,
+[data-theme="light-crisp"] .border-slate-700\/80 {
+  border-color: var(--app-border) !important;
+}
+
+[data-theme="light-soft"] .divide-slate-800\/80 > :not(:first-child),
+[data-theme="light-crisp"] .divide-slate-800\/80 > :not(:first-child) {
+  border-color: var(--app-border) !important;
+}
+
+/* High-contrast ink colors for light themes (WCAG AA/AAA) */
+[data-theme="light-soft"] .text-white,
+[data-theme="light-soft"] .text-slate-100,
+[data-theme="light-crisp"] .text-white,
+[data-theme="light-crisp"] .text-slate-100 {
+  color: #0f172a !important;
+}
+
+[data-theme="light-soft"] .text-slate-200,
+[data-theme="light-crisp"] .text-slate-200 {
+  color: #1e293b !important;
+}
+
+[data-theme="light-soft"] .text-slate-300,
+[data-theme="light-crisp"] .text-slate-300 {
+  color: #334155 !important;
+}
+
+[data-theme="light-soft"] .text-slate-400,
+[data-theme="light-soft"] .text-slate-500,
+[data-theme="light-crisp"] .text-slate-400,
+[data-theme="light-crisp"] .text-slate-500 {
+  color: #526071 !important;
+}
+
+/* Accent text readability on light backgrounds */
+[data-theme="light-soft"] .text-cyan-100,
+[data-theme="light-soft"] .text-cyan-200,
+[data-theme="light-soft"] .text-cyan-300,
+[data-theme="light-soft"] .text-cyan-400,
+[data-theme="light-crisp"] .text-cyan-100,
+[data-theme="light-crisp"] .text-cyan-200,
+[data-theme="light-crisp"] .text-cyan-300,
+[data-theme="light-crisp"] .text-cyan-400 {
+  color: #0e7490 !important;
+}
+
+[data-theme="light-soft"] .text-sky-200,
+[data-theme="light-soft"] .text-sky-200\/90,
+[data-theme="light-soft"] .text-sky-300,
+[data-theme="light-soft"] .text-sky-400,
+[data-theme="light-crisp"] .text-sky-200,
+[data-theme="light-crisp"] .text-sky-200\/90,
+[data-theme="light-crisp"] .text-sky-300,
+[data-theme="light-crisp"] .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+[data-theme="light-soft"] .text-emerald-100,
+[data-theme="light-soft"] .text-emerald-200,
+[data-theme="light-soft"] .text-emerald-200\/90,
+[data-theme="light-soft"] .text-emerald-300,
+[data-theme="light-soft"] .text-emerald-400,
+[data-theme="light-crisp"] .text-emerald-100,
+[data-theme="light-crisp"] .text-emerald-200,
+[data-theme="light-crisp"] .text-emerald-200\/90,
+[data-theme="light-crisp"] .text-emerald-300,
+[data-theme="light-crisp"] .text-emerald-400 {
+  color: #047857 !important;
+}
+
+[data-theme="light-soft"] .text-teal-200,
+[data-theme="light-crisp"] .text-teal-200 {
+  color: #0f766e !important;
+}
+
+[data-theme="light-soft"] .text-amber-100,
+[data-theme="light-soft"] .text-amber-200,
+[data-theme="light-soft"] .text-amber-200\/90,
+[data-theme="light-soft"] .text-amber-300,
+[data-theme="light-soft"] .text-amber-400,
+[data-theme="light-crisp"] .text-amber-100,
+[data-theme="light-crisp"] .text-amber-200,
+[data-theme="light-crisp"] .text-amber-200\/90,
+[data-theme="light-crisp"] .text-amber-300,
+[data-theme="light-crisp"] .text-amber-400 {
+  color: #b45309 !important;
+}
+
+[data-theme="light-soft"] .text-rose-100,
+[data-theme="light-soft"] .text-rose-200,
+[data-theme="light-soft"] .text-rose-300,
+[data-theme="light-soft"] .text-rose-400,
+[data-theme="light-crisp"] .text-rose-100,
+[data-theme="light-crisp"] .text-rose-200,
+[data-theme="light-crisp"] .text-rose-300,
+[data-theme="light-crisp"] .text-rose-400 {
+  color: #be123c !important;
+}
+
+[data-theme="light-soft"] .text-violet-100,
+[data-theme="light-soft"] .text-violet-200,
+[data-theme="light-soft"] .text-violet-300,
+[data-theme="light-soft"] .text-violet-400,
+[data-theme="light-soft"] .text-purple-200,
+[data-theme="light-crisp"] .text-violet-100,
+[data-theme="light-crisp"] .text-violet-200,
+[data-theme="light-crisp"] .text-violet-300,
+[data-theme="light-crisp"] .text-violet-400,
+[data-theme="light-crisp"] .text-purple-200 {
+  color: #6d28d9 !important;
+}
+
+/* Keep code blocks styled as crisp dark IDE panels in ALL themes for optimal syntax legibility */
+.code-block-terminal {
+  background-color: #0b1120 !important;
+  border-color: #1e293b !important;
+}
+.code-block-terminal .code-block-header {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+.code-block-terminal pre,
+.code-block-terminal code,
+.code-block-terminal .code-block-title {
+  color: #e2e8f0 !important;
+}
+.code-block-terminal .code-block-caption {
+  background-color: #0f172a !important;
+  color: #94a3b8 !important;
+  border-color: #1e293b !important;
 }

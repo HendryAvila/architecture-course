@@ -8,7 +8,9 @@ export type LabId =
   | 'consensus-resilience'
   | 'event-driven-outbox'
   | 'ddd-hexagonal'
-  | 'macro-arch-cqrs';
+  | 'macro-arch-cqrs'
+  | 'observability-tail'
+  | 'migration-cells';
 
 export type PillarId =
   | 'traffic'
@@ -17,14 +19,16 @@ export type PillarId =
   | 'resilience'
   | 'events'
   | 'ddd'
-  | 'ai-judgment';
+  | 'ai-judgment'
+  | 'observability'
+  | 'operations';
 
 export interface VerifiedSource {
   id: string;
   title: string;
   authors: string;
   year: number;
-  type: 'book' | 'paper' | 'engineering-blog' | 'rfc' | 'guide';
+  type: 'book' | 'paper' | 'engineering-blog' | 'rfc' | 'guide' | 'official-docs';
   organization: string;
   url: string;
   summary: string;
@@ -82,6 +86,52 @@ export interface RealWorldCase {
   sourceId: string;
 }
 
+export interface ProductionScenario {
+  id: string;
+  title: string;
+  difficulty: 'Senior' | 'Staff' | 'Principal';
+  trafficProfile: string;
+  symptomOrGoal: string;
+  stepByStepTrace: string[];
+  quantitativeBreakdown: string;
+  expertSolution: string;
+  sourceId: string;
+}
+
+export interface DiagramNode {
+  id: string;
+  label: string;
+  sublabel?: string;
+  tone: 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet' | 'slate';
+  detail: string;
+}
+
+export interface DiagramEdge {
+  from: string;
+  to: string;
+  label: string;
+  dashed?: boolean;
+  tone?: 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet';
+}
+
+export interface VisualBlueprint {
+  id: string;
+  title: string;
+  caption: string;
+  layout: 'pipeline' | 'layered' | 'fanout';
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+  keyTakeaway: string;
+}
+
+export interface OfficialDocParam {
+  system: string;
+  parameter: string;
+  recommended: string;
+  whyItMatters: string;
+  sourceId: string;
+}
+
 export interface AgentAuditFlaw {
   id: string;
   label: string;
@@ -121,6 +171,30 @@ export interface FlashcardSpec {
   back: string;
   whyItMatters: string;
   tags: string[];
+  sourceNoteId?: string; // Set when promoted from a user's personal note
+  sourcePhase?: ModulePhase;
+}
+
+export type NoteCategory =
+  | 'insight'
+  | 'work-application'
+  | 'ai-audit-rule'
+  | 'question'
+  | 'lab-observation';
+
+export interface CourseNote {
+  id: string;
+  title: string;
+  content: string;
+  category: NoteCategory;
+  moduleId: string;
+  phase: ModulePhase;
+  anchorLabel?: string;
+  tags: string[];
+  pinned: boolean;
+  promotedCardId?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface CourseModule {
@@ -130,7 +204,12 @@ export interface CourseModule {
   title: string;
   subtitle: string;
   pillar: PillarId;
-  level: 'Fundamentos Sólidos' | 'Sistemas de Datos' | 'Distribución & Resiliencia' | 'Arquitectura & DDD';
+  level:
+    | 'Fundamentos Sólidos'
+    | 'Sistemas de Datos'
+    | 'Distribución & Resiliencia'
+    | 'Arquitectura & DDD'
+    | 'Nivel Principal / Staff';
   estimatedMinutes: number;
   labId: LabId;
   accentHex: string;
@@ -145,6 +224,9 @@ export interface CourseModule {
     paragraphs: string[];
     bulletPoints?: string[];
   }[];
+  visualBlueprints?: VisualBlueprint[];
+  productionScenarios?: ProductionScenario[];
+  officialDocParams?: OfficialDocParam[];
   tradeoffMatrix: {
     title: string;
     rows: TradeoffRow[];
@@ -167,11 +249,19 @@ export interface Sm2CardState {
 }
 
 export interface CourseProgress {
-  completedPhases: Record<string, ModulePhase[]>; // moduleId -> completed phases
-  quizScores: Record<string, { score: number; total: number; bestScore: number; answered: Record<string, number> }>;
-  auditScores: Record<string, { score: number; totalReal: number; selectedIds: string[]; submitted: boolean }>;
-  poeCompleted: Record<string, boolean>; // poeId -> done
+  completedPhases: Record<string, ModulePhase[]>;
+  quizScores: Record<
+    string,
+    { score: number; total: number; bestScore: number; answered: Record<string, number> }
+  >;
+  auditScores: Record<
+    string,
+    { score: number; totalReal: number; selectedIds: string[]; submitted: boolean }
+  >;
+  poeCompleted: Record<string, boolean>;
   sm2Deck: Record<string, Sm2CardState>;
+  notes: CourseNote[];
+  customFlashcards: FlashcardSpec[];
   lastVisitedModuleId: string;
   streakDays: number;
   lastActiveDate: string | null;

@@ -4,13 +4,15 @@ import {
   Brain,
   Bot,
   BookMarked,
+  StickyNote,
   Menu,
   X,
   CheckCircle2,
   Compass,
 } from 'lucide-react';
 import { COURSE_MODULES, ALL_FLASHCARDS, getModuleById } from './data/modules';
-import { CourseProgress, ModulePhase } from './types/course';
+import { VERIFIED_SOURCE_LIST } from './data/sources';
+import { CourseNote, CourseProgress, ModulePhase } from './types/course';
 import {
   enrollCardsInDeck,
   loadProgress,
@@ -18,13 +20,16 @@ import {
   saveProgress,
 } from './lib/storage';
 import { createInitialSm2State, isCardDue, reviewSm2Card, Sm2Quality } from './lib/sm2';
+import { buildFlashcardFromNote } from './lib/notes';
 import { DashboardView } from './components/views/DashboardView';
 import { ModuleView } from './components/course/ModuleView';
 import { SpacedRepetitionView } from './components/views/SpacedRepetitionView';
 import { AgentAuditArenaView } from './components/views/AgentAuditArenaView';
+import { NotesVaultView } from './components/views/NotesVaultView';
 import { SourcesAndPedagogyView } from './components/views/SourcesAndPedagogyView';
+import { ThemeSwitcher } from './components/ui/ThemeSwitcher';
 
-type AppView = 'dashboard' | 'module' | 'sm2' | 'audits' | 'sources';
+type AppView = 'dashboard' | 'module' | 'sm2' | 'audits' | 'notes' | 'sources';
 
 export const App: React.FC = () => {
   const [progress, setProgress] = useState<CourseProgress>(() => loadProgress('rate-limiting'));
@@ -32,6 +37,8 @@ export const App: React.FC = () => {
   const [activeModuleId, setActiveModuleId] = useState<string>(
     progress.lastVisitedModuleId || 'rate-limiting'
   );
+  const [targetPhase, setTargetPhase] = useState<ModulePhase>('foundations');
+  const [phaseJumpKey, setPhaseJumpKey] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
@@ -43,8 +50,10 @@ export const App: React.FC = () => {
 
   const dueCount = Object.values(progress.sm2Deck).filter((c) => isCardDue(c)).length;
 
-  const handleSelectModule = (moduleId: string) => {
+  const handleSelectModule = (moduleId: string, phase: ModulePhase = 'foundations') => {
     setActiveModuleId(moduleId);
+    setTargetPhase(phase);
+    setPhaseJumpKey((k) => k + 1);
     setActiveView('module');
     setSidebarOpen(false);
     setProgress((prev) => ({ ...prev, lastVisitedModuleId: moduleId }));
@@ -111,11 +120,81 @@ export const App: React.FC = () => {
     });
   };
 
+  // Synchronized Notes Handlers
+  const handleSaveNote = (note: CourseNote) => {
+    setProgress((prev) => {
+      const exists = prev.notes.some((n) => n.id === note.id);
+      const nextNotes = exists
+        ? prev.notes.map((n) => (n.id === note.id ? note : n))
+        : [note, ...prev.notes];
+
+      // If this note was already promoted to SM-2, keep the flashcard back in sync!
+      const nextCustomCards = note.promotedCardId
+        ? prev.customFlashcards.map((c) =>
+            c.id === note.promotedCardId ? buildFlashcardFromNote(note) : c
+          )
+        : prev.customFlashcards;
+
+      return { ...prev, notes: nextNotes, customFlashcards: nextCustomCards };
+    });
+  };
+
+  const handleDeleteNote = (noteId: string) => {
+    setProgress((prev) => {
+      const target = prev.notes.find((n) => n.id === noteId);
+      const nextNotes = prev.notes.filter((n) => n.id !== noteId);
+      let nextCustom = prev.customFlashcards;
+      let nextDeck = prev.sm2Deck;
+      if (target?.promotedCardId) {
+        nextCustom = prev.customFlashcards.filter((c) => c.id !== target.promotedCardId);
+        const cloned = { ...prev.sm2Deck };
+        delete cloned[target.promotedCardId];
+        nextDeck = cloned;
+      }
+      return { ...prev, notes: nextNotes, customFlashcards: nextCustom, sm2Deck: nextDeck };
+    });
+  };
+
+  const handleTogglePinNote = (noteId: string) => {
+    setProgress((prev) => ({
+      ...prev,
+      notes: prev.notes.map((n) => (n.id === noteId ? { ...n, pinned: !n.pinned } : n)),
+    }));
+  };
+
+  const handlePromoteNoteToSm2 = (note: CourseNote) => {
+    const card = buildFlashcardFromNote(note);
+    setProgress((prev) => {
+      const alreadyCustom = prev.customFlashcards.some((c) => c.id === card.id);
+      const nextCustom = alreadyCustom
+        ? prev.customFlashcards
+        : [card, ...prev.customFlashcards];
+      const nextNotes = prev.notes.map((n) =>
+        n.id === note.id ? { ...n, promotedCardId: card.id } : n
+      );
+      const nextDeck = prev.sm2Deck[card.id]
+        ? prev.sm2Deck
+        : { ...prev.sm2Deck, [card.id]: createInitialSm2State(card.id) };
+
+      return {
+        ...prev,
+        notes: nextNotes,
+        customFlashcards: nextCustom,
+        sm2Deck: nextDeck,
+      };
+    });
+  };
+
   const handleGoNextModule = () => {
     if (activeModIdx >= 0 && activeModIdx < COURSE_MODULES.length - 1) {
-      handleSelectModule(COURSE_MODULES[activeModIdx + 1].id);
+      handleSelectModule(COURSE_MODULES[activeModIdx + 1].id, 'foundations');
     }
   };
+
+  const allEnrollableIds = [
+    ...progress.customFlashcards.map((c) => c.id),
+    ...ALL_FLASHCARDS.map((f) => f.id),
+  ];
 
   return (
     <div className="bg-observatory-grid flex min-h-screen bg-[#080c15] text-slate-100">
@@ -147,7 +226,7 @@ export const App: React.FC = () => {
                 SysDesign 3D
               </div>
               <div className="font-mono text-[10px] text-slate-400">
-                Arquitectura & Criterio IA
+                Track Experto · 10 Labs 3D
               </div>
             </div>
           </button>
@@ -166,9 +245,10 @@ export const App: React.FC = () => {
             {(
               [
                 ['dashboard', 'Panel de Maestría', LayoutDashboard, null],
-                ['audits', 'Audita al Agente IA', Bot, '8'],
+                ['notes', 'Cuaderno & Notas', StickyNote, String(progress.notes.length)],
+                ['audits', 'Audita al Agente IA', Bot, String(COURSE_MODULES.length)],
                 ['sm2', 'Repaso Espaciado SM-2', Brain, dueCount > 0 ? String(dueCount) : null],
-                ['sources', 'Fuentes & Pedagogía', BookMarked, '26'],
+                ['sources', 'Docs & Pedagogía', BookMarked, String(VERIFIED_SOURCE_LIST.length)],
               ] as const
             ).map(([id, label, Icon, badge]) => {
               const active = activeView === id;
@@ -192,7 +272,9 @@ export const App: React.FC = () => {
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
                         id === 'sm2'
                           ? 'bg-amber-500/20 text-amber-300'
-                          : 'bg-slate-800 text-slate-400'
+                          : id === 'notes' && progress.notes.length > 0
+                            ? 'bg-cyan-500/20 text-cyan-300'
+                            : 'bg-slate-800 text-slate-400'
                       }`}
                     >
                       {badge}
@@ -203,15 +285,16 @@ export const App: React.FC = () => {
             })}
           </div>
 
-          {/* 8 Curriculum Modules */}
+          {/* 10 Curriculum Modules */}
           <div>
             <div className="mb-2 px-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Módulos del Curso (8 Labs 3D)
+              Módulos ({COURSE_MODULES.length} Labs 3D)
             </div>
             <div className="space-y-1">
               {COURSE_MODULES.map((m) => {
                 const active = activeView === 'module' && activeModuleId === m.id;
                 const doneCount = progress.completedPhases[m.id]?.length ?? 0;
+                const noteCount = progress.notes.filter((n) => n.moduleId === m.id).length;
                 const fullDone = doneCount === 5;
                 return (
                   <button
@@ -227,7 +310,7 @@ export const App: React.FC = () => {
                     <span
                       className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-bold"
                       style={{
-                        backgroundColor: active ? `${m.accentHex}33` : '#0f172a',
+                        backgroundColor: active ? `${m.accentHex}33` : 'rgba(148,163,184,0.14)',
                         color: active ? m.accentHex : '#94a3b8',
                       }}
                     >
@@ -236,7 +319,9 @@ export const App: React.FC = () => {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-medium">{m.title}</div>
                       <div className="mt-0.5 flex items-center justify-between font-mono text-[10px] text-slate-500">
-                        <span>{doneCount}/5 fases</span>
+                        <span>
+                          {doneCount}/5{noteCount > 0 ? ` · ${noteCount}✎` : ''}
+                        </span>
                         {fullDone && <CheckCircle2 className="h-3 w-3 text-emerald-400" />}
                       </div>
                     </div>
@@ -247,8 +332,9 @@ export const App: React.FC = () => {
           </div>
         </nav>
 
-        <div className="border-t border-slate-800/90 px-4 py-3 text-[10px] text-slate-500">
-          Basado en DDIA, Evans DDD, AWS Builders Library, Stripe, Discord, Raft y Google SRE.
+        {/* 5-Theme Switcher Docked in Sidebar */}
+        <div className="border-t border-slate-800/90 px-3.5 py-3">
+          <ThemeSwitcher compact />
         </div>
       </aside>
 
@@ -266,10 +352,10 @@ export const App: React.FC = () => {
           <span className="font-display text-sm font-bold text-white">SysDesign 3D</span>
           <button
             type="button"
-            onClick={() => handleNavigate('sm2')}
-            className="rounded-lg border border-violet-500/40 bg-violet-500/15 px-2.5 py-1 font-mono text-[11px] text-violet-200"
+            onClick={() => handleNavigate('notes')}
+            className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 font-mono text-[11px] text-cyan-200"
           >
-            SM-2: {dueCount}
+            Notas: {progress.notes.length}
           </button>
         </header>
 
@@ -280,15 +366,15 @@ export const App: React.FC = () => {
               onSelectModule={handleSelectModule}
               onNavigate={handleNavigate}
               onImportProgress={(imported) => setProgress(imported)}
-              onEnrollAllCards={() =>
-                handleEnrollFlashcards(ALL_FLASHCARDS.map((f) => f.id))
-              }
+              onEnrollAllCards={() => handleEnrollFlashcards(allEnrollableIds)}
             />
           )}
 
           {activeView === 'module' && (
             <ModuleView
               module={activeModule}
+              initialPhase={targetPhase}
+              phaseJumpKey={phaseJumpKey}
               progress={progress}
               hasNextModule={activeModIdx < COURSE_MODULES.length - 1}
               onCompletePhase={handleCompletePhase}
@@ -296,7 +382,23 @@ export const App: React.FC = () => {
               onSubmitAudit={handleSubmitAudit}
               onSaveQuiz={handleSaveQuiz}
               onEnrollFlashcards={handleEnrollFlashcards}
+              onSaveNote={handleSaveNote}
+              onDeleteNote={handleDeleteNote}
+              onTogglePinNote={handleTogglePinNote}
+              onPromoteNoteToSm2={handlePromoteNoteToSm2}
+              onOpenFullVault={() => handleNavigate('notes')}
               onGoNextModule={handleGoNextModule}
+            />
+          )}
+
+          {activeView === 'notes' && (
+            <NotesVaultView
+              notes={progress.notes}
+              onSaveNote={handleSaveNote}
+              onDeleteNote={handleDeleteNote}
+              onTogglePin={handleTogglePinNote}
+              onPromoteToSm2={handlePromoteNoteToSm2}
+              onJumpToModulePhase={(modId, ph) => handleSelectModule(modId, ph)}
             />
           )}
 
@@ -304,9 +406,8 @@ export const App: React.FC = () => {
             <SpacedRepetitionView
               progress={progress}
               onReviewCard={handleReviewCard}
-              onEnrollAllCards={() =>
-                handleEnrollFlashcards(ALL_FLASHCARDS.map((f) => f.id))
-              }
+              onEnrollAllCards={() => handleEnrollFlashcards(allEnrollableIds)}
+              onJumpToModulePhase={(modId, ph) => handleSelectModule(modId, ph)}
             />
           )}
 
@@ -314,6 +415,7 @@ export const App: React.FC = () => {
             <AgentAuditArenaView
               progress={progress}
               onSubmitAudit={handleSubmitAudit}
+              onJumpToModulePhase={(modId, ph) => handleSelectModule(modId, ph)}
             />
           )}
 

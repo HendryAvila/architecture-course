@@ -7,16 +7,39 @@ import { module5ConsensusResilience } from './module5-consensus-resilience';
 import { module6EventDriven } from './module6-event-driven';
 import { module7DddHexagonal } from './module7-ddd-hexagonal';
 import { module8MacroArchAi } from './module8-macro-arch-ai';
+import { module9ObservabilityTail } from './module9-observability-tail';
+import { module10MigrationCells } from './module10-migration-cells';
+import { EXPERT_ENRICHMENTS_1_4 } from './expert-enrichments-1-4';
+import { EXPERT_ENRICHMENTS_5_8 } from './expert-enrichments-5-8';
+
+const ENRICHMENT_MAP = {
+  ...EXPERT_ENRICHMENTS_1_4,
+  ...EXPERT_ENRICHMENTS_5_8,
+};
+
+function withExpertEnrichment(mod: CourseModule): CourseModule {
+  const enrich = ENRICHMENT_MAP[mod.id];
+  if (!enrich) return mod;
+  return {
+    ...mod,
+    sourceIds: Array.from(new Set([...mod.sourceIds, ...enrich.extraSourceIds])),
+    visualBlueprints: [...(mod.visualBlueprints ?? []), ...enrich.visualBlueprints],
+    productionScenarios: [...(mod.productionScenarios ?? []), ...enrich.productionScenarios],
+    officialDocParams: [...(mod.officialDocParams ?? []), ...enrich.officialDocParams],
+  };
+}
 
 export const COURSE_MODULES: CourseModule[] = [
-  module1RateLimiting,
-  module2Scaling,
-  module3Caching,
-  module4Storage,
-  module5ConsensusResilience,
-  module6EventDriven,
-  module7DddHexagonal,
-  module8MacroArchAi,
+  withExpertEnrichment(module1RateLimiting),
+  withExpertEnrichment(module2Scaling),
+  withExpertEnrichment(module3Caching),
+  withExpertEnrichment(module4Storage),
+  withExpertEnrichment(module5ConsensusResilience),
+  withExpertEnrichment(module6EventDriven),
+  withExpertEnrichment(module7DddHexagonal),
+  withExpertEnrichment(module8MacroArchAi),
+  module9ObservabilityTail,
+  module10MigrationCells,
 ];
 
 export const ALL_FLASHCARDS: FlashcardSpec[] = COURSE_MODULES.flatMap((m) => m.flashcards);

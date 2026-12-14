@@ -103,3 +103,23 @@ export function consistentHashKeyRemapRatio(nodeCount: number): number {
   if (nodeCount <= 0) return 1;
   return 1 / nodeCount;
 }
+
+/**
+ * Dean & Barroso ("The Tail at Scale", Google 2013):
+ * Probability that at least one of N parallel fan-out requests hits a slow tail event
+ * P(slow_overall) = 1 - (1 - p_tail)^N
+ */
+export function tailLatencyAmplificationProb(fanOutN: number, singleNodeTailProb: number): number {
+  const n = Math.max(1, Math.round(fanOutN));
+  const p = Math.max(0, Math.min(1, singleNodeTailProb));
+  return 1 - Math.pow(1 - p, n);
+}
+
+/**
+ * Cell-Based Architecture blast radius fraction for C equal independent cells
+ */
+export function cellBlastRadiusRatio(cellCount: number): number {
+  if (cellCount <= 0) return 1;
+  return 1 / cellCount;
+}
+

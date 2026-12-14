@@ -36,11 +36,11 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
   };
 
   return (
-    <div className={`overflow-hidden rounded-xl border ${borderClass} bg-[#0b1120]`}>
-      <div className="flex items-center justify-between border-b border-slate-800/90 bg-slate-900/80 px-4 py-2.5">
+    <div className={`code-block-terminal overflow-hidden rounded-xl border ${borderClass} bg-[#0b1120]`}>
+      <div className="code-block-header flex items-center justify-between border-b border-slate-800/90 bg-slate-900/80 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <Terminal className="h-3.5 w-3.5 text-cyan-400" />
-          {title && <span className="text-xs font-semibold text-slate-200">{title}</span>}
+          {title && <span className="code-block-title text-xs font-semibold text-slate-200">{title}</span>}
           <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-400">
             {language}
           </span>
@@ -58,7 +58,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
         <code>{code}</code>
       </pre>
       {caption && (
-        <div className="border-t border-slate-800/80 bg-slate-900/40 px-4 py-2 text-xs text-slate-400">
+        <div className="code-block-caption border-t border-slate-800/80 bg-slate-900/40 px-4 py-2 text-xs text-slate-400">
           {caption}
         </div>
       )}

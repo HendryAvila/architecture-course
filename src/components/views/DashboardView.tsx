@@ -10,15 +10,19 @@ import {
   BookMarked,
   Flame,
   Sparkles,
+  StickyNote,
+  ArrowUpRight,
 } from 'lucide-react';
 import { COURSE_MODULES, ALL_FLASHCARDS } from '../../data/modules';
-import { CourseProgress } from '../../types/course';
+import { VERIFIED_SOURCE_LIST } from '../../data/sources';
+import { CourseProgress, ModulePhase } from '../../types/course';
 import { isCardDue } from '../../lib/sm2';
+import { NOTE_CATEGORY_META, PHASE_LABELS_ES } from '../../lib/notes';
 
 interface DashboardViewProps {
   progress: CourseProgress;
-  onSelectModule: (moduleId: string) => void;
-  onNavigate: (view: 'dashboard' | 'module' | 'sm2' | 'audits' | 'sources') => void;
+  onSelectModule: (moduleId: string, phase?: ModulePhase) => void;
+  onNavigate: (view: 'dashboard' | 'module' | 'sm2' | 'audits' | 'notes' | 'sources') => void;
   onImportProgress: (data: CourseProgress) => void;
   onEnrollAllCards: () => void;
 }
@@ -32,7 +36,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const totalPhases = COURSE_MODULES.length * 5;
+  const totalModules = COURSE_MODULES.length;
+  const totalPhases = totalModules * 5;
   const completedPhases = COURSE_MODULES.reduce(
     (sum, m) => sum + (progress.completedPhases[m.id]?.length ?? 0),
     0
@@ -42,8 +47,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const quizzesCompleted = Object.keys(progress.quizScores).length;
   const auditsCompleted = Object.values(progress.auditScores).filter((a) => a.submitted).length;
 
+  const totalCatalogCards = ALL_FLASHCARDS.length + progress.customFlashcards.length;
   const enrolledCards = Object.values(progress.sm2Deck);
   const dueCardsCount = enrolledCards.filter((c) => isCardDue(c)).length;
+  const recentNotes = [...progress.notes]
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt)
+    .slice(0, 3);
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' });
@@ -63,10 +72,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       try {
         const parsed = JSON.parse(String(reader.result)) as CourseProgress;
         if (parsed && typeof parsed === 'object' && parsed.completedPhases) {
-          onImportProgress(parsed);
+          onImportProgress({
+            ...parsed,
+            notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+            customFlashcards: Array.isArray(parsed.customFlashcards) ? parsed.customFlashcards : [],
+          });
         }
       } catch {
-        // Invalid JSON ignored safely
+        // Ignore invalid JSON gracefully
       }
     };
     reader.readAsText(file);
@@ -80,13 +93,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="max-w-2xl space-y-3">
             <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-3 py-1 text-xs font-medium text-cyan-300">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Observatorio de Maestría · Diseño de Sistemas & Arquitectura 3D</span>
+              <span>Track Experto / Principal · Diseño de Sistemas & Arquitectura 3D</span>
             </div>
             <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
               Desarrolla criterio arquitectónico real frente a producción y agentes IA
             </h1>
             <p className="text-sm leading-relaxed text-slate-300">
-              8 módulos profundos desde <strong>Rate Limiting</strong> y <strong>Escalado (USL)</strong> hasta <strong>Consenso Raft</strong>, <strong>Transactional Outbox</strong> y <strong>Domain-Driven Design</strong>. Cada unidad combina simuladores 3D WebGL, experimentos <em>Predice→Observa→Explica</em>, fuentes primarias verificables, auditorías de código generado por IA y repaso espaciado SM-2.
+              <strong>{totalModules} módulos profundos</strong> desde <strong>Rate Limiting</strong> y <strong>Escalado (USL)</strong> hasta <strong>Consenso Raft</strong>, <strong>Domain-Driven Design</strong>, <strong>Observabilidad (Tail Latency)</strong> y <strong>Arquitectura Celular</strong>. Basado en {VERIFIED_SOURCE_LIST.length} fuentes y documentación oficial verificada, con <strong>{totalModules} simuladores 3D WebGL</strong>, diagramas interactivos, escenarios reales, cuaderno de notas sincronizado y repaso SM-2.
             </p>
 
             <div className="flex flex-wrap gap-2.5 pt-2">
@@ -104,7 +117,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-200 transition hover:bg-amber-500/25"
               >
                 <Bot className="h-4 w-4" />
-                Arena: Audita al Agente IA
+                Audita al Agente IA ({totalModules})
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('notes')}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-sm font-medium text-emerald-200 transition hover:bg-emerald-500/25"
+              >
+                <StickyNote className="h-4 w-4" />
+                Cuaderno ({progress.notes.length})
               </button>
               <button
                 type="button"
@@ -112,7 +133,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 className="inline-flex items-center gap-2 rounded-xl border border-violet-400/40 bg-violet-500/15 px-4 py-2.5 text-sm font-medium text-violet-200 transition hover:bg-violet-500/25"
               >
                 <Brain className="h-4 w-4" />
-                Repaso SM-2 ({dueCardsCount} pendientes)
+                SM-2 ({dueCardsCount})
               </button>
             </div>
           </div>
@@ -138,14 +159,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-4">
               <div className="text-[11px] uppercase tracking-wide text-slate-400">Auditorías IA</div>
               <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
-                {auditsCompleted}/8
+                {auditsCompleted}/{totalModules}
               </div>
               <div className="mt-1 text-[11px] text-slate-400">PRs revisados</div>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-4">
               <div className="text-[11px] uppercase tracking-wide text-slate-400">Pruebas</div>
               <div className="mt-1 font-mono text-2xl font-bold text-violet-300">
-                {quizzesCompleted}/8
+                {quizzesCompleted}/{totalModules}
               </div>
               <div className="mt-1 text-[11px] text-slate-400">Active Recall</div>
             </div>
@@ -153,7 +174,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* SM-2 Quick Callout if empty or due */}
+      {/* SM-2 + Notes Sync Strip */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/70 px-5 py-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-violet-500/40 bg-violet-500/15 text-violet-300">
@@ -161,25 +182,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div>
             <div className="text-sm font-semibold text-white">
-              Mazo de Repetición Espaciada SM-2 ({enrolledCards.length}/{ALL_FLASHCARDS.length} tarjetas activas)
+              Mazo de Repetición Espaciada SM-2 ({enrolledCards.length}/{totalCatalogCards} tarjetas activas)
             </div>
             <p className="text-xs text-slate-400">
               {enrolledCards.length === 0
-                ? 'Activa todas las tarjetas ahora o ve añadiéndolas al finalizar cada módulo para vencer la curva del olvido.'
+                ? 'Activa todas las tarjetas del curso o convierte tus propias notas en tarjetas SM-2 para retención a largo plazo.'
                 : dueCardsCount > 0
                   ? `Tienes ${dueCardsCount} tarjetas listas para repasar hoy.`
-                  : '¡Estás al día! Todas tus tarjetas están programadas para futuros intervalos óptimos.'}
+                  : '¡Estás al día! Todas tus tarjetas están programadas en su intervalo óptimo.'}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {enrolledCards.length < ALL_FLASHCARDS.length && (
+          {enrolledCards.length < totalCatalogCards && (
             <button
               type="button"
               onClick={onEnrollAllCards}
               className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-violet-400/50"
             >
-              Activar las {ALL_FLASHCARDS.length} tarjetas
+              Activar las {totalCatalogCards} tarjetas
             </button>
           )}
           <button
@@ -192,13 +213,61 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* 8-Module Curriculum Grid */}
+      {/* Recent / Pinned Linked Notes Preview */}
+      {recentNotes.length > 0 && (
+        <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <StickyNote className="h-4 w-4 text-cyan-400" />
+              <span>Tus Notas Recientes & Fijadas ({progress.notes.length})</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('notes')}
+              className="text-xs font-medium text-cyan-300 hover:underline"
+            >
+              Abrir Cuaderno completo →
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+            {recentNotes.map((n) => {
+              const mod = COURSE_MODULES.find((m) => m.id === n.moduleId);
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => onSelectModule(n.moduleId, n.phase)}
+                  className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-left transition hover:border-cyan-500/50"
+                >
+                  <div>
+                    <span
+                      className={`rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase ${NOTE_CATEGORY_META[n.category].toneClass}`}
+                    >
+                      {NOTE_CATEGORY_META[n.category].short}
+                    </span>
+                    <div className="mt-2 line-clamp-1 text-xs font-bold text-white">{n.title}</div>
+                    <p className="mt-1 line-clamp-2 text-[11px] text-slate-400">{n.content}</p>
+                  </div>
+                  <div className="mt-3 inline-flex items-center gap-1 font-mono text-[10px] text-cyan-300">
+                    M{String(mod?.number ?? 1).padStart(2, '0')} · {PHASE_LABELS_ES[n.phase]}
+                    <ArrowUpRight className="h-3 w-3" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 10-Module Curriculum Grid */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="text-xl font-bold text-white">Ruta Curricular Completa (8 Módulos + 8 Labs 3D)</h2>
+            <h2 className="text-xl font-bold text-white">
+              Ruta Curricular Completa ({totalModules} Módulos + {totalModules} Labs 3D)
+            </h2>
             <p className="text-xs text-slate-400">
-              Currículo en espiral: cada módulo construye sobre los anteriores hasta culminar en DDD, Macro-Arquitectura y el framework S.C.A.L.E.-D.
+              Currículo en espiral hasta nivel Principal: incluye escenarios paso a paso, diagramas visuales y parámetros de documentación oficial.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -232,6 +301,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             const pct = Math.round((doneCount / 5) * 100);
             const quiz = progress.quizScores[m.id];
             const audit = progress.auditScores[m.id];
+            const noteCount = progress.notes.filter((n) => n.moduleId === m.id).length;
 
             return (
               <button
@@ -250,7 +320,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           color: m.accentHex,
                         }}
                       >
-                        0{m.number}
+                        {String(m.number).padStart(2, '0')}
                       </span>
                       <span className="text-[11px] font-medium text-slate-400">{m.level}</span>
                     </div>
@@ -266,9 +336,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 <div className="mt-4 space-y-2.5 border-t border-slate-800/80 pt-3">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <div className="flex items-center gap-3 text-slate-400">
-                      <span>{m.sourceIds.length} fuentes</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2.5 text-slate-400">
+                      <span>{m.sourceIds.length} docs/fuentes</span>
+                      {noteCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-cyan-300">
+                          <StickyNote className="h-3 w-3" /> {noteCount}
+                        </span>
+                      )}
                       {audit?.submitted && (
                         <span className="inline-flex items-center gap-1 text-emerald-300">
                           <CheckCircle2 className="h-3 w-3" /> Audit {audit.score}/{audit.totalReal}
@@ -301,10 +376,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <BookMarked className="h-5 w-5 text-cyan-400" />
           <div>
             <h3 className="text-sm font-semibold text-white">
-              Fuentes Primarias Verificables, Ciencia Cognitiva y Agent Skills
+              Documentación Oficial, Fuentes Verificables, Ciencia Cognitiva y Agent Skills
             </h3>
             <p className="text-xs text-slate-400">
-              Explora los 26 papers/RFCs/libros verificados y las open-source Agent Skills (Three.js/R3F e Instructional Design) usadas para construir este curso.
+              Explora las {VERIFIED_SOURCE_LIST.length} fuentes verificadas (PostgreSQL, Redis, Envoy, Kafka, Debezium, K8s, OpenTelemetry, AWS, OWASP, DDIA y DDD).
             </p>
           </div>
         </div>

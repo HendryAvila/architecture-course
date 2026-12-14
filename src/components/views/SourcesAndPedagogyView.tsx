@@ -13,11 +13,12 @@ type SourceFilter = 'all' | VerifiedSource['type'];
 
 const TYPE_LABELS: Record<SourceFilter, string> = {
   all: 'Todas',
+  'official-docs': 'Documentación Oficial',
   paper: 'Papers Académicos',
   book: 'Libros Clásicos',
   'engineering-blog': 'Blogs de Producción',
   guide: 'Guías / Patrones',
-  rfc: 'RFCs IETF',
+  rfc: 'RFCs & W3C',
 };
 
 const RESEARCHED_SKILLS = [

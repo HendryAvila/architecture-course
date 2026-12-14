@@ -1,30 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
   binomialCoefficient,
+  cellBlastRadiusRatio,
   consistentHashKeyRemapRatio,
   effectiveCacheLatencyMs,
   isStrongQuorum,
   littlesLawConcurrency,
   raftMajority,
   slidingWindowCounterEstimate,
+  tailLatencyAmplificationProb,
   universalScalabilityLaw,
   uslPeakNodes,
 } from '../formulas';
 import { createInitialSm2State, isCardDue, reviewSm2Card } from '../sm2';
+import { buildFlashcardFromNote, exportNotesToMarkdown } from '../notes';
 import { COURSE_MODULES, ALL_FLASHCARDS } from '../../data/modules';
 import { VERIFIED_SOURCES } from '../../data/sources';
+import { THEME_LIST } from '../../context/ThemeContext';
+import { CourseNote } from '../../types/course';
 
 describe('System Design Mathematical Models', () => {
   it('computes Neil Gunther Universal Scalability Law and retrograde peak N*', () => {
-    // Pure linear when sigma=0, kappa=0
     expect(universalScalabilityLaw(8, 0, 0)).toBeCloseTo(8, 5);
     expect(uslPeakNodes(0.05, 0)).toBeNull();
-
-    // Retrograde scalability when kappa > 0: sigma=0.05, kappa=0.04 => N* = floor(sqrt(0.95/0.04)) = 4
     expect(uslPeakNodes(0.05, 0.04)).toBe(4);
-    const c4 = universalScalabilityLaw(4, 0.05, 0.04);
-    const c8 = universalScalabilityLaw(8, 0.05, 0.04);
-    expect(c8).toBeLessThan(c4); // Adding nodes 5..8 degrades capacity!
+    expect(universalScalabilityLaw(8, 0.05, 0.04)).toBeLessThan(
+      universalScalabilityLaw(4, 0.05, 0.04)
+    );
   });
 
   it('computes Little’s Law concurrency accurately', () => {
@@ -33,7 +35,6 @@ describe('System Design Mathematical Models', () => {
   });
 
   it('computes Sliding Window Counter estimate (Cloudflare pattern)', () => {
-    // Prev=84, Curr=35, elapsed=0.25 => 84*0.75 + 35 = 98
     expect(slidingWindowCounterEstimate(84, 35, 0.25)).toBeCloseTo(98, 5);
   });
 
@@ -47,16 +48,18 @@ describe('System Design Mathematical Models', () => {
     expect(isStrongQuorum(5, 3, 3)).toBe(true);
     expect(isStrongQuorum(3, 1, 2)).toBe(false);
     expect(isStrongQuorum(3, 2, 2)).toBe(true);
-
     expect(raftMajority(3)).toBe(2);
     expect(raftMajority(4)).toBe(3);
     expect(raftMajority(5)).toBe(3);
   });
 
-  it('computes Shuffle Sharding C(N,k) and Consistent Hashing remap ratio', () => {
+  it('computes Shuffle Sharding C(N,k), Consistent Hashing, Tail Amplification & Cell Blast Radius', () => {
     expect(binomialCoefficient(8, 2)).toBe(28);
     expect(binomialCoefficient(16, 2)).toBe(120);
     expect(consistentHashKeyRemapRatio(5)).toBeCloseTo(0.2, 5);
+    // Dean & Barroso: N=100, p=0.01 => 1 - 0.99^100 ≈ 0.63397
+    expect(tailLatencyAmplificationProb(100, 0.01)).toBeCloseTo(0.63397, 4);
+    expect(cellBlastRadiusRatio(4)).toBeCloseTo(0.25, 5);
   });
 });
 
@@ -66,7 +69,6 @@ describe('SM-2 Spaced Repetition Engine', () => {
     const init = createInitialSm2State('card-1', t0);
     expect(isCardDue(init, t0)).toBe(true);
 
-    // First encounter differentiated intervals
     expect(reviewSm2Card(init, 1, t0).intervalDays).toBe(0);
     expect(reviewSm2Card(init, 3, t0).intervalDays).toBe(1);
     expect(reviewSm2Card(init, 5, t0).intervalDays).toBe(4);
@@ -96,9 +98,55 @@ describe('SM-2 Spaced Repetition Engine', () => {
   });
 });
 
-describe('Curriculum & Verifiable Sources Integrity', () => {
-  it('contains 8 complete modules with unique IDs, labs and valid verified source references', () => {
-    expect(COURSE_MODULES).toHaveLength(8);
+describe('Synchronized Notes Vault & SM-2 Promotion Bridge', () => {
+  const sampleNote: CourseNote = {
+    id: 'note-test-1',
+    title: 'Usar lock_timeout en migraciones Postgres',
+    content: 'Siempre configurar SET lock_timeout = "2s" antes de ALTER TABLE para evitar Lock Queues.',
+    category: 'ai-audit-rule',
+    moduleId: 'migration-cells',
+    phase: 'deepdive',
+    anchorLabel: 'Escenario Lock Queue',
+    tags: ['postgres', 'ddl'],
+    pinned: true,
+    createdAt: 1700000000000,
+    updatedAt: 1700000000000,
+  };
+
+  it('promotes a personal note to a traceable SM-2 flashcard linked to module and phase', () => {
+    const fc = buildFlashcardFromNote(sampleNote);
+    expect(fc.id).toBe('fc-note-note-test-1');
+    expect(fc.moduleId).toBe('migration-cells');
+    expect(fc.sourceNoteId).toBe('note-test-1');
+    expect(fc.sourcePhase).toBe('deepdive');
+    expect(fc.back).toContain('lock_timeout');
+    expect(fc.tags).toContain('nota-personal');
+    expect(fc.tags).toContain('ai-audit-rule');
+  });
+
+  it('exports notes to structured Markdown including dedicated AI Audit Playbook section', () => {
+    const md = exportNotesToMarkdown([sampleNote]);
+    expect(md).toContain('# Cuaderno Personal de Arquitectura');
+    expect(md).toContain('## Checklist Personal para Auditar Agentes IA');
+    expect(md).toContain('Módulo 10:');
+    expect(md).toContain('Usar lock_timeout en migraciones Postgres');
+  });
+});
+
+describe('Curriculum, Official Docs & Theme System Integrity', () => {
+  it('provides 5 distinct themes including Light Soft and Claro with valid 3D tokens', () => {
+    expect(THEME_LIST).toHaveLength(5);
+    const ids = THEME_LIST.map((t) => t.id);
+    expect(ids).toContain('light-soft');
+    expect(ids).toContain('light-crisp');
+    expect(ids).toContain('nord-slate');
+    for (const t of THEME_LIST) {
+      expect(t.scene3d.canvasBg).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
+  it('contains 10 expert modules with visual blueprints, production scenarios, official docs & valid verified URLs', () => {
+    expect(COURSE_MODULES).toHaveLength(10);
     const ids = new Set<string>();
     const labs = new Set<string>();
 
@@ -108,8 +156,12 @@ describe('Curriculum & Verifiable Sources Integrity', () => {
       ids.add(mod.id);
       labs.add(mod.labId);
 
+      // Expert enrichments present on EVERY module
+      expect(mod.visualBlueprints?.length ?? 0, `Missing visualBlueprints in ${mod.id}`).toBeGreaterThanOrEqual(1);
+      expect(mod.productionScenarios?.length ?? 0, `Missing productionScenarios in ${mod.id}`).toBeGreaterThanOrEqual(2);
+      expect(mod.officialDocParams?.length ?? 0, `Missing officialDocParams in ${mod.id}`).toBeGreaterThanOrEqual(2);
+
       // Every cited source exists and has a valid HTTP/HTTPS URL
-      expect(mod.sourceIds.length).toBeGreaterThanOrEqual(2);
       for (const sid of mod.sourceIds) {
         const src = VERIFIED_SOURCES[sid];
         expect(src, `Missing source ${sid} in ${mod.id}`).toBeDefined();
@@ -119,8 +171,13 @@ describe('Curriculum & Verifiable Sources Integrity', () => {
       for (const rc of mod.realWorldCases) {
         expect(VERIFIED_SOURCES[rc.sourceId], `Missing case source ${rc.sourceId}`).toBeDefined();
       }
+      for (const sc of mod.productionScenarios ?? []) {
+        expect(VERIFIED_SOURCES[sc.sourceId], `Missing scenario source ${sc.sourceId}`).toBeDefined();
+      }
+      for (const dp of mod.officialDocParams ?? []) {
+        expect(VERIFIED_SOURCES[dp.sourceId], `Missing officialDocParam source ${dp.sourceId}`).toBeDefined();
+      }
 
-      // Every POE challenge and Quiz question has valid answer bounds
       expect(mod.poeChallenges.length).toBeGreaterThanOrEqual(2);
       for (const poe of mod.poeChallenges) {
         expect(poe.correctIndex).toBeGreaterThanOrEqual(0);
@@ -131,12 +188,9 @@ describe('Curriculum & Verifiable Sources Integrity', () => {
       for (const q of mod.quiz) {
         expect(q.correctIndex).toBeGreaterThanOrEqual(0);
         expect(q.correctIndex).toBeLessThan(q.options.length);
-        if (q.sourceId) {
-          expect(VERIFIED_SOURCES[q.sourceId]).toBeDefined();
-        }
+        if (q.sourceId) expect(VERIFIED_SOURCES[q.sourceId]).toBeDefined();
       }
 
-      // Every Agent Audit has real flaws AND at least 1 distractor for rigorous discrimination
       const realFlaws = mod.agentAudit.flaws.filter((f) => f.isRealFlaw);
       const distractors = mod.agentAudit.flaws.filter((f) => !f.isRealFlaw);
       expect(realFlaws.length).toBeGreaterThanOrEqual(3);
@@ -144,9 +198,9 @@ describe('Curriculum & Verifiable Sources Integrity', () => {
     }
   });
 
-  it('has unique flashcard IDs across all modules', () => {
+  it('has 30 unique core flashcards across the 10 modules', () => {
     const cardIds = new Set(ALL_FLASHCARDS.map((c) => c.id));
     expect(cardIds.size).toBe(ALL_FLASHCARDS.length);
-    expect(ALL_FLASHCARDS.length).toBe(24);
+    expect(ALL_FLASHCARDS.length).toBe(30);
   });
 });

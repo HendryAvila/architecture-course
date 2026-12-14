@@ -8,6 +8,8 @@ import { ConsensusResilience3DLab } from './ConsensusResilience3DLab';
 import { EventDriven3DLab } from './EventDriven3DLab';
 import { DddHexagonal3DLab } from './DddHexagonal3DLab';
 import { MacroArchCqrs3DLab } from './MacroArchCqrs3DLab';
+import { ObservabilityTail3DLab } from './ObservabilityTail3DLab';
+import { MigrationCells3DLab } from './MigrationCells3DLab';
 
 export const LabRouter: React.FC<{ labId: LabId }> = ({ labId }) => {
   switch (labId) {
@@ -27,5 +29,9 @@ export const LabRouter: React.FC<{ labId: LabId }> = ({ labId }) => {
       return <DddHexagonal3DLab />;
     case 'macro-arch-cqrs':
       return <MacroArchCqrs3DLab />;
+    case 'observability-tail':
+      return <ObservabilityTail3DLab />;
+    case 'migration-cells':
+      return <MigrationCells3DLab />;
   }
 };

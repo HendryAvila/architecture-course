@@ -11,18 +11,27 @@ import {
   AlertCircle,
   Clock,
   Target,
+  StickyNote,
+  FileCode2,
+  Flame,
+  Pin,
 } from 'lucide-react';
-import { CourseModule, CourseProgress, ModulePhase } from '../../types/course';
+import { CourseModule, CourseNote, CourseProgress, ModulePhase } from '../../types/course';
 import { VERIFIED_SOURCES } from '../../data/sources';
 import { MathFormula } from '../ui/MathFormula';
 import { CodeBlock } from '../ui/CodeBlock';
+import { ArchitectureDiagram } from '../ui/ArchitectureDiagram';
 import { LabRouter } from '../labs/LabRouter';
 import { PoePanel } from './PoePanel';
 import { AgentAuditWorkbench } from './AgentAuditWorkbench';
 import { ModuleQuizPanel } from './ModuleQuizPanel';
+import { ContextualNotesDrawer } from '../notes/ContextualNotesDrawer';
+import { NOTE_CATEGORY_META, PHASE_LABELS_ES } from '../../lib/notes';
 
 interface ModuleViewProps {
   module: CourseModule;
+  initialPhase?: ModulePhase;
+  phaseJumpKey?: number;
   progress: CourseProgress;
   hasNextModule: boolean;
   onCompletePhase: (moduleId: string, phase: ModulePhase) => void;
@@ -38,19 +47,31 @@ interface ModuleViewProps {
     answered: Record<string, number>
   ) => void;
   onEnrollFlashcards: (cardIds: string[]) => void;
+  onSaveNote: (note: CourseNote) => void;
+  onDeleteNote: (noteId: string) => void;
+  onTogglePinNote: (noteId: string) => void;
+  onPromoteNoteToSm2: (note: CourseNote) => void;
+  onOpenFullVault: () => void;
   onGoNextModule: () => void;
 }
 
-const PHASES: { id: ModulePhase; label: string; short: string; icon: React.ComponentType<{ className?: string }> }[] = [
+const PHASES: {
+  id: ModulePhase;
+  label: string;
+  short: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
   { id: 'foundations', label: '1. Fundamentos & Fórmulas', short: '1. Fundamentos', icon: BookOpen },
   { id: 'lab3d', label: '2. Laboratorio 3D & POE', short: '2. Lab 3D', icon: Box },
-  { id: 'deepdive', label: '3. Profundización & Casos', short: '3. Deep Dive', icon: Cpu },
+  { id: 'deepdive', label: '3. Profundización & Escenarios', short: '3. Deep Dive', icon: Cpu },
   { id: 'audit', label: '4. Audita al Agente IA', short: '4. Audita IA', icon: Bot },
   { id: 'quiz', label: '5. Prueba Active Recall', short: '5. Prueba', icon: Brain },
 ];
 
 export const ModuleView: React.FC<ModuleViewProps> = ({
   module,
+  initialPhase = 'foundations',
+  phaseJumpKey = 0,
   progress,
   hasNextModule,
   onCompletePhase,
@@ -58,15 +79,36 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
   onSubmitAudit,
   onSaveQuiz,
   onEnrollFlashcards,
+  onSaveNote,
+  onDeleteNote,
+  onTogglePinNote,
+  onPromoteNoteToSm2,
+  onOpenFullVault,
   onGoNextModule,
 }) => {
-  const [phase, setPhase] = useState<ModulePhase>('foundations');
-  const completedPhases = progress.completedPhases[module.id] ?? [];
+  const [phase, setPhase] = useState<ModulePhase>(initialPhase);
+  const [notesOpen, setNotesOpen] = useState(false);
 
-  // Reset to foundations when switching module
+  const completedPhases = progress.completedPhases[module.id] ?? [];
+  const moduleNotes = progress.notes.filter((n) => n.moduleId === module.id);
+  const phaseNotes = moduleNotes.filter((n) => n.phase === phase);
+
+  // Sync phase when switching module or jumping from a linked note
   useEffect(() => {
-    setPhase('foundations');
-  }, [module.id]);
+    setPhase(initialPhase);
+  }, [module.id, initialPhase, phaseJumpKey]);
+
+  // Keyboard shortcut Alt+N to open contextual notes
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setNotesOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const currentIdx = PHASES.findIndex((p) => p.id === phase);
   const enrolledSet = new Set(Object.keys(progress.sm2Deck));
@@ -92,7 +134,7 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
               color: module.accentHex,
             }}
           >
-            MÓDULO 0{module.number}
+            MÓDULO {String(module.number).padStart(2, '0')}
           </span>
           <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-slate-300">
             {module.level}
@@ -100,9 +142,21 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
           <span className="inline-flex items-center gap-1 text-slate-400">
             <Clock className="h-3.5 w-3.5" /> ~{module.estimatedMinutes} min
           </span>
-          <span className="ml-auto font-mono text-xs text-slate-400">
-            Fases: {completedPhases.length}/{PHASES.length}
-          </span>
+
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setNotesOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-3 py-1 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+              title="Abrir notas vinculadas a este módulo y fase (Alt+N)"
+            >
+              <StickyNote className="h-3.5 w-3.5" />
+              Mis Notas ({moduleNotes.length})
+            </button>
+            <span className="font-mono text-xs text-slate-400">
+              {completedPhases.length}/{PHASES.length}
+            </span>
+          </div>
         </div>
 
         <h1 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">
@@ -126,6 +180,7 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
             const Icon = p.icon;
             const active = phase === p.id;
             const done = completedPhases.includes(p.id);
+            const noteCountHere = moduleNotes.filter((n) => n.phase === p.id).length;
 
             return (
               <button
@@ -140,12 +195,60 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
               >
                 <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-cyan-400' : ''}`} />
                 <span className="truncate">{p.short}</span>
+                {noteCountHere > 0 && (
+                  <span
+                    className="rounded-full bg-cyan-500/20 px-1.5 font-mono text-[9px] text-cyan-300"
+                    title={`${noteCountHere} nota(s) en esta fase`}
+                  >
+                    {noteCountHere}
+                  </span>
+                )}
                 {done && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
               </button>
             );
           })}
         </div>
       </div>
+
+      {/* Inline Contextual Notes Strip (shows your own notes for THIS phase right inside the lesson!) */}
+      {phaseNotes.length > 0 && (
+        <div className="rounded-xl border border-cyan-500/35 bg-cyan-950/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              <StickyNote className="h-3.5 w-3.5" />
+              <span>
+                Tus Notas en {PHASE_LABELS_ES[phase]} ({phaseNotes.length})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNotesOpen(true)}
+              className="text-xs font-medium text-cyan-300 hover:underline"
+            >
+              Gestionar / Añadir nota →
+            </button>
+          </div>
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {phaseNotes.slice(0, 4).map((n) => (
+              <div
+                key={n.id}
+                className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs"
+              >
+                <div className="flex items-center gap-1.5">
+                  {n.pinned && <Pin className="h-3 w-3 text-amber-400" />}
+                  <span
+                    className={`rounded border px-1 py-0.2 font-mono text-[9px] uppercase ${NOTE_CATEGORY_META[n.category].toneClass}`}
+                  >
+                    {NOTE_CATEGORY_META[n.category].short}
+                  </span>
+                  <span className="truncate font-semibold text-white">{n.title}</span>
+                </div>
+                <p className="mt-1 line-clamp-2 text-[11px] text-slate-300">{n.content}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* PHASE 1: FOUNDATIONS & PRE-TRAINING */}
       {phase === 'foundations' && (
@@ -256,9 +359,18 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
         </div>
       )}
 
-      {/* PHASE 3: DEEP DIVE, TRADEOFFS, CODE & VERIFIED REAL-WORLD CASES */}
+      {/* PHASE 3: DEEP DIVE, VISUAL BLUEPRINTS, SCENARIOS, OFFICIAL DOCS & CASES */}
       {phase === 'deepdive' && (
         <div className="space-y-6">
+          {/* Interactive Visual Architecture Blueprints */}
+          {module.visualBlueprints && module.visualBlueprints.length > 0 && (
+            <div className="space-y-4">
+              {module.visualBlueprints.map((bp) => (
+                <ArchitectureDiagram key={bp.id} blueprint={bp} />
+              ))}
+            </div>
+          )}
+
           {module.deepDiveSections.map((sec) => (
             <section
               key={sec.title}
@@ -273,7 +385,10 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
               {sec.bulletPoints && (
                 <ul className="mt-4 space-y-2.5 border-t border-slate-800/80 pt-4">
                   {sec.bulletPoints.map((bp, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-200">
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-200"
+                    >
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
                       <span>{bp}</span>
                     </li>
@@ -282,6 +397,138 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
               )}
             </section>
           ))}
+
+          {/* Concrete Step-by-Step Production Scenarios (Staff / Principal Level) */}
+          {module.productionScenarios && module.productionScenarios.length > 0 && (
+            <section className="space-y-4">
+              <div className="flex items-center gap-2">
+                <Flame className="h-4 w-4 text-amber-400" />
+                <h2 className="text-base font-semibold text-white">
+                  Escenarios Reales de Producción Paso a Paso (Nivel Experto)
+                </h2>
+              </div>
+              <div className="space-y-4">
+                {module.productionScenarios.map((sc) => {
+                  const src = VERIFIED_SOURCES[sc.sourceId];
+                  return (
+                    <div
+                      key={sc.id}
+                      className="rounded-xl border border-slate-800 bg-slate-900/80 p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-300">
+                          Nivel: {sc.difficulty}
+                        </span>
+                        <span className="font-mono text-[11px] text-cyan-300">
+                          {sc.trafficProfile}
+                        </span>
+                      </div>
+                      <h3 className="mt-2 text-base font-bold text-white">{sc.title}</h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                        <strong className="text-rose-300">Síntoma / Reto: </strong>
+                        {sc.symptomOrGoal}
+                      </p>
+
+                      <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/65 p-3.5">
+                        <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Traza paso a paso del incidente / diseño
+                        </div>
+                        <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-200">
+                          {sc.stepByStepTrace.map((st, idx) => (
+                            <li key={idx}>{st}</li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                        <div className="rounded-lg border border-violet-500/30 bg-violet-950/20 p-3 text-xs leading-relaxed text-slate-200">
+                          <strong className="text-violet-300">Cálculo cuantitativo: </strong>
+                          {sc.quantitativeBreakdown}
+                        </div>
+                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-xs leading-relaxed text-slate-200">
+                          <strong className="text-emerald-300">Arquitectura experta: </strong>
+                          {sc.expertSolution}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                        {src && (
+                          <a
+                            href={src.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-mono text-sky-300 hover:underline"
+                          >
+                            Doc oficial / Referencia: {src.title}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setNotesOpen(true)}
+                          className="inline-flex items-center gap-1 rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-200 hover:bg-cyan-500/20"
+                        >
+                          <StickyNote className="h-3 w-3" /> Tomar nota de este escenario
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Official Documentation Production Parameters */}
+          {module.officialDocParams && module.officialDocParams.length > 0 && (
+            <section className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/75">
+              <div className="flex items-center gap-2 border-b border-slate-800 px-5 py-3.5">
+                <FileCode2 className="h-4 w-4 text-cyan-400" />
+                <h2 className="text-base font-semibold text-white">
+                  Parámetros Críticos de Documentación Oficial (Guía de Producción)
+                </h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-800 bg-slate-950/70 font-mono text-[11px] uppercase text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3">Sistema / Estándar</th>
+                      <th className="px-4 py-3">Parámetro Oficial</th>
+                      <th className="px-4 py-3">Valor Recomendado</th>
+                      <th className="px-4 py-3">Impacto en Producción</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/80 text-slate-300">
+                    {module.officialDocParams.map((p) => {
+                      const src = VERIFIED_SOURCES[p.sourceId];
+                      return (
+                        <tr key={p.parameter} className="hover:bg-slate-800/20">
+                          <td className="px-4 py-3 font-semibold text-cyan-300">
+                            {src ? (
+                              <a
+                                href={src.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 hover:underline"
+                              >
+                                {p.system} <ExternalLink className="h-3 w-3 shrink-0" />
+                              </a>
+                            ) : (
+                              p.system
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px] text-violet-300">
+                            {p.parameter}
+                          </td>
+                          <td className="px-4 py-3 text-emerald-200">{p.recommended}</td>
+                          <td className="px-4 py-3 leading-relaxed">{p.whyItMatters}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           {/* Tradeoff Matrix */}
           <section className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/75">
@@ -303,7 +550,7 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-800/80 text-slate-300">
                   {module.tradeoffMatrix.rows.map((row) => (
-                    <tr key={row.option} className="hover:bg-slate-800/30">
+                    <tr key={row.option} className="hover:bg-slate-800/20">
                       <td className="px-4 py-3 font-semibold text-cyan-300">{row.option}</td>
                       <td className="px-4 py-3">{row.mechanism}</td>
                       <td className="px-4 py-3 text-emerald-200/90">{row.strengths}</td>
@@ -365,7 +612,8 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
                       </div>
                       <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 p-3 text-slate-200">
                         <strong className="text-emerald-300">Solución e Impacto Verificado: </strong>
-                        {rc.architectureSolution} <span className="text-emerald-200">{rc.verifiedImpact}</span>
+                        {rc.architectureSolution}{' '}
+                        <span className="text-emerald-200">{rc.verifiedImpact}</span>
                       </div>
                     </div>
                   </div>
@@ -377,7 +625,7 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
           {/* Module Sources List */}
           <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Referencias verificables de este módulo
+              Referencias y documentación oficial de este módulo ({module.sourceIds.length})
             </h3>
             <div className="mt-2.5 flex flex-wrap gap-2">
               {module.sourceIds.map((sid) => {
@@ -391,7 +639,9 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/80 px-2.5 py-1.5 text-xs text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-200"
                   >
-                    <span>{src.authors.split(',')[0]} ({src.year}): {src.title}</span>
+                    <span>
+                      {src.organization} ({src.year}): {src.title}
+                    </span>
                     <ExternalLink className="h-3 w-3 shrink-0 text-cyan-400" />
                   </a>
                 );
@@ -432,8 +682,18 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
 
       {/* Bottom Phase Continuation Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/80 p-4">
-        <div className="text-xs text-slate-400">
-          Fase {currentIdx + 1} de {PHASES.length}: <strong className="text-slate-200">{PHASES[currentIdx].label}</strong>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+          <span>
+            Fase {currentIdx + 1} de {PHASES.length}:{' '}
+            <strong className="text-slate-200">{PHASES[currentIdx].label}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setNotesOpen(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-[11px] text-cyan-300 hover:border-cyan-500/50"
+          >
+            <StickyNote className="h-3 w-3" /> Anotar aprendizaje (Alt+N)
+          </button>
         </div>
         {currentIdx < PHASES.length - 1 ? (
           <button
@@ -453,15 +713,38 @@ export const ModuleView: React.FC<ModuleViewProps> = ({
             }}
             className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-4 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/30"
           >
-            Continuar al Módulo 0{module.number + 1}
+            Continuar al Módulo {String(module.number + 1).padStart(2, '0')}
             <ArrowRight className="h-4 w-4" />
           </button>
         ) : (
           <span className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300">
-            ✓ Último módulo del currículo alcanzado
+            ✓ Has completado el último módulo del Track Principal
           </span>
         )}
       </div>
+
+      {/* Synchronized Contextual Notes Drawer */}
+      <ContextualNotesDrawer
+        open={notesOpen}
+        onClose={() => setNotesOpen(false)}
+        moduleId={module.id}
+        moduleNumber={module.number}
+        moduleTitle={module.title}
+        currentPhase={phase}
+        notes={progress.notes}
+        onSaveNote={onSaveNote}
+        onDeleteNote={onDeleteNote}
+        onTogglePin={onTogglePinNote}
+        onPromoteToSm2={onPromoteNoteToSm2}
+        onJumpToPhase={(targetPhase) => {
+          setPhase(targetPhase);
+          setNotesOpen(false);
+        }}
+        onOpenFullVault={() => {
+          setNotesOpen(false);
+          onOpenFullVault();
+        }}
+      />
     </div>
   );
 };
