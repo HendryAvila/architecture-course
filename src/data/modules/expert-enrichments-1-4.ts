@@ -9,7 +9,7 @@ export interface ModuleExpertEnrichment {
 
 export const EXPERT_ENRICHMENTS_1_4: Record<string, ModuleExpertEnrichment> = {
   'rate-limiting': {
-    extraSourceIds: ['redis-lua-docs', 'envoy-circuit-breaking'],
+    extraSourceIds: ['redis-lua-docs', 'envoy-circuit-breaking', 'google-sre-cascading'],
     visualBlueprints: [
       {
         id: 'bp-rl-defense-layers',
@@ -58,6 +58,53 @@ export const EXPERT_ENRICHMENTS_1_4: Record<string, ModuleExpertEnrichment> = {
         keyTakeaway:
           'Nunca pongas toda tu protección en un solo lugar: el Edge para volumen bruto, Gateway+Redis para equidad por tenant y el Backend para Load Shedding por saturación real.',
       },
+      {
+        id: 'bp-rl-war-room-playbook',
+        title: 'Playbook Visual de War Room: Detener la Espiral de Muerte (Cap 60% CPU → Escalar N)',
+        caption: 'Secuencia exacta de 4 pasos que separa una degradación parcial controlada de una caída global de 100%.',
+        layout: 'pipeline',
+        nodes: [
+          {
+            id: 'spike',
+            label: '1. Pico 2.5× Detectado',
+            sublabel: 'CPU > 85% · Riesgo OOM/Liveness',
+            tone: 'rose',
+            detail:
+              'Un pico súbito empuja a las instancias por encima del codo M/M/1 (70%). Si muere 1 instancia, las N-1 restantes heredan su carga y mueren en dominó en <30s.',
+          },
+          {
+            id: 'cap-inst',
+            label: '2. Fijar R_inst al 60% CPU (<5s)',
+            sublabel: 'Rate Limit local por pod + 429',
+            tone: 'amber',
+            detail:
+              'Calculas R_inst = λ_inst · (60 - U_base)/(U_obs - U_base) · 0.90 y lo aplicas inmediatamente en el sidecar/middleware de cada instancia. El excedente recibe 429, pero TODAS las instancias sobreviven al 60% CPU sirviendo 200 OK rápidos.',
+          },
+          {
+            id: 'scale-out',
+            label: '3. Escalar N → N_req (+N+1)',
+            sublabel: 'HPA / Escala manual (45–90s warmup)',
+            tone: 'cyan',
+            detail:
+              'Mientras las instancias protegidas atienden el tráfico base sin morir, levantas N_req = ceil(λ_pico / R_inst) + margen N+1. Los pods nuevos arrancan en calma y pasan Readiness.',
+          },
+          {
+            id: 'recover',
+            label: '4. Capacidad Global Restaurada',
+            sublabel: 'N_req × R_inst >= λ_pico · 0% 429',
+            tone: 'emerald',
+            detail:
+              'Como el límite está fijado POR INSTANCIA (R_inst), al duplicar pods tu capacidad global se duplica automáticamente, los 429 caen a 0% y el clúster opera estable bajo el 60% CPU.',
+          },
+        ],
+        edges: [
+          { from: 'spike', to: 'cap-inst', label: 'Acción inmediata', tone: 'rose' },
+          { from: 'cap-inst', to: 'scale-out', label: 'Hemorragia detenida', tone: 'amber' },
+          { from: 'scale-out', to: 'recover', label: 'Pods Ready', tone: 'emerald' },
+        ],
+        keyTakeaway:
+          'Poner el Rate Limit POR INSTANCIA (protegiendo el 60% CPU) resuelve dos problemas a la vez: frena la muerte en cascada al instante Y escala linealmente tu techo global cada vez que entra un pod nuevo.',
+      },
     ],
     productionScenarios: [
       {
@@ -97,6 +144,26 @@ export const EXPERT_ENRICHMENTS_1_4: Record<string, ModuleExpertEnrichment> = {
           'Combinar Token Bucket ponderado por costo (`cost = ARGV[3]`) con Envoy `max_requests` y limitador de concurrencia simultánea estilo Stripe.',
         sourceId: 'stripe-rate-limiters',
       },
+      {
+        id: 'sc-rl-war-room-cpu60',
+        title: 'Escenario 3 (War Room): Pico de 3.200 req/s matando instancias — cálculo de R_inst al 60% CPU',
+        difficulty: 'Staff',
+        trafficProfile: 'Estado normal: N = 6 instancias, 1.800 req/s totales (300 req/s/inst), CPU = 48% (CPU base = 8%) · Pico súbito: 3.200 req/s',
+        symptomOrGoal:
+          'A las 14:05 el tráfico salta a 3.200 req/s (533 req/s por instancia). 2 pods mueren por OOM/Liveness Probe; los 4 sobrevivientes reciben 800 req/s cada uno y toda la API cae al 0% de disponibilidad.',
+        stepByStepTrace: [
+          '1. Se toma la telemetría previa al colapso (zona lineal sana): 300 req/s/inst producían 48% CPU con 8% base → costo marginal c_req = (48 - 8) / 300 = 0.1333% CPU por req/s.',
+          '2. Se calcula el límite máximo por instancia para no cruzar 60% CPU (antes del trigger HPA): CPU útil = 60 - 8 = 52% → techo teórico = 52 / 0.1333 = 390 req/s/inst.',
+          '3. Aplicando margen de seguridad S = 0.90 (por skew de balanceo y GC): R_inst = floor(390 × 0.90) = 351 req/s por instancia.',
+          '4. Acción 1 (t=0s): se activa local rate limit de 350 req/s/inst en Envoy/middleware. Las 6 instancias quedan estables al ~55% CPU sirviendo 2.100 req/s con HTTP 200 rápidos y rechazando 1.100 req/s con 429 (0 muertes más!).',
+          '5. Acción 2 (t=30–90s): se calcula N_req = ceil(3.200 / 350) = 10 instancias (se escala a 12 para margen N+2). Al entrar las 12 instancias en Ready, 12 × 350 = 4.200 req/s de capacidad segura → los 429 caen a 0%!',
+        ],
+        quantitativeBreakdown:
+          'Sin R_inst: 0% éxito (caída total en cascada en 25s). Con R_inst=350 + escalado a 12 pods: 66% éxito inmediato durante el primer minuto y 100% éxito sostenido bajo 55% CPU tras el warmup.',
+        expertSolution:
+          'Configurar permanentemente un Rate Limit local por instancia calibrado al 60–65% CPU (Envoy `local_ratelimit` o Load Shedder en proceso) + HPA al 60% CPU + eliminar Liveness Probes dependientes de CPU/DB.',
+        sourceId: 'google-sre-cascading',
+      },
     ],
     officialDocParams: [
       {
@@ -122,6 +189,14 @@ export const EXPERT_ENRICHMENTS_1_4: Record<string, ModuleExpertEnrichment> = {
         whyItMatters:
           'Comunica explícitamente backpressure a SDKs cooperativos para diferenciar cuota agotada de caída del servicio (503).',
         sourceId: 'rfc-6585',
+      },
+      {
+        system: 'Google SRE Book (Cap. 22)',
+        parameter: 'Per-Instance Rate Limit / Load Shedding al ~60% CPU',
+        recommended: 'Calibrar R_inst con factor S=0.90 + Liveness Probes independientes de carga',
+        whyItMatters:
+          'Rompe la Espiral de la Muerte evitando que 1 pod caído derrumbe a los N-1 sobrevivientes antes de que el auto-scaling complete el warmup.',
+        sourceId: 'google-sre-cascading',
       },
     ],
   },

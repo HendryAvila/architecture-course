@@ -3,10 +3,15 @@ import {
   binomialCoefficient,
   cellBlastRadiusRatio,
   consistentHashKeyRemapRatio,
+  cpuCostPerRps,
   effectiveCacheLatencyMs,
+  estimatedInstanceCpuPct,
   isStrongQuorum,
   littlesLawConcurrency,
+  queueLatencyMultiplier,
   raftMajority,
+  requiredInstancesForPeak,
+  safeRateLimitPerInstance,
   slidingWindowCounterEstimate,
   tailLatencyAmplificationProb,
   universalScalabilityLaw,
@@ -60,6 +65,27 @@ describe('System Design Mathematical Models', () => {
     // Dean & Barroso: N=100, p=0.01 => 1 - 0.99^100 ≈ 0.63397
     expect(tailLatencyAmplificationProb(100, 0.01)).toBeCloseTo(0.63397, 4);
     expect(cellBlastRadiusRatio(4)).toBeCloseTo(0.25, 5);
+  });
+
+  it('computes War Room CPU cost, safe 60% per-instance rate limit, required instances & M/M/1 knee', () => {
+    // Deep Dive #4 example: 300 req/s @ 48% CPU, 8% base -> c_req = 40/300 = 0.1333%, R_inst(60%, S=0.90) = 351
+    const cReq = cpuCostPerRps(48, 8, 300);
+    expect(cReq).toBeCloseTo(40 / 300, 5);
+    expect(safeRateLimitPerInstance(300, 48, 60, 8, 0.9)).toBe(351);
+    expect(requiredInstancesForPeak(3200, 351)).toBe(10);
+
+    // Quiz #4 example: 200 req/s @ 45% CPU, 5% base -> c_req = 0.2%, R_inst(60%, S=0.90) = 247, peak 2400 -> 10 pods
+    expect(cpuCostPerRps(45, 5, 200)).toBeCloseTo(0.2, 5);
+    expect(safeRateLimitPerInstance(200, 45, 60, 5, 0.9)).toBe(247);
+    expect(requiredInstancesForPeak(2400, 247)).toBe(10);
+
+    // Linear zone <= 70%, non-linear GC/contention knee > 70%
+    expect(estimatedInstanceCpuPct(300, 8, 40 / 300)).toBeCloseTo(48, 4);
+    expect(estimatedInstanceCpuPct(525, 8, 40 / 300)).toBeGreaterThan(78);
+
+    // M/M/1 latency multiplier 1 / (1 - rho)
+    expect(queueLatencyMultiplier(0.6)).toBeCloseTo(2.5, 4);
+    expect(queueLatencyMultiplier(0.9)).toBeCloseTo(10, 4);
   });
 });
 
@@ -198,9 +224,9 @@ describe('Curriculum, Official Docs & Theme System Integrity', () => {
     }
   });
 
-  it('has 30 unique core flashcards across the 10 modules', () => {
+  it('has 31 unique core flashcards across the 10 modules', () => {
     const cardIds = new Set(ALL_FLASHCARDS.map((c) => c.id));
     expect(cardIds.size).toBe(ALL_FLASHCARDS.length);
-    expect(ALL_FLASHCARDS.length).toBe(30);
+    expect(ALL_FLASHCARDS.length).toBe(31);
   });
 });

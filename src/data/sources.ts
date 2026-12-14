@@ -357,6 +357,19 @@ export const VERIFIED_SOURCES: Record<string, VerifiedSource> = {
     keyTakeaway:
       '100% de disponibilidad es casi siempre el objetivo incorrecto; los Error Budgets alinean velocidad de innovación con confiabilidad medible.',
   },
+  'google-sre-cascading': {
+    id: 'google-sre-cascading',
+    title: 'Google SRE Book — Chapter 22: Addressing Cascading Failures',
+    authors: 'Mike Ulrich (Google SRE)',
+    year: 2016,
+    type: 'official-docs',
+    organization: 'Google SRE',
+    url: 'https://sre.google/sre-book/addressing-cascading-failures/',
+    summary:
+      'Analiza cómo la caída de una instancia sobrecargada redirige tráfico a las sobrevivientes provocando muerte en cascada (Death Spiral), el peligro de los health/liveness checks y cómo el load shedding + rate limiting rompen el ciclo.',
+    keyTakeaway:
+      'Cuando mueren instancias por pico de tráfico, agregar instancias sin limitar la tasa por instancia pierde la carrera contra el efecto dominó; primero protege a las sobrevivientes (CPU <= 60%), luego escala.',
+  },
   'postgres-isolation-docs': {
     id: 'postgres-isolation-docs',
     title: 'PostgreSQL Official Docs: Transaction Isolation & MVCC',

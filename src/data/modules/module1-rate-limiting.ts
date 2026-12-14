@@ -15,6 +15,7 @@ export const module1RateLimiting: CourseModule = {
     'Diferenciar mecánicamente Token Bucket, Leaky Bucket, Fixed Window, Sliding Window Log y Sliding Window Counter en términos de ráfagas, memoria y precisión.',
     'Detectar y eliminar condiciones de carrera TOCTOU en rate limiters distribuidos usando scripts Lua atómicos en Redis o GCRA.',
     'Distinguir cuándo aplicar Rate Limiting (protección por cliente/cuota) frente a Load Shedding (protección por saturación global del servidor).',
+    'Calcular con rigor en un War Room el Rate Limit seguro por instancia según uso real de CPU (techo 60% antes de HPA) frente a cuántas instancias agregar para frenar una espiral de muerte en cascada.',
     'Auditar middlewares de control de tráfico generados por agentes IA verificando atomicidad, política fail-open/fail-closed y cabeceras RFC 6585.',
   ],
   hookQuestion:
@@ -53,6 +54,20 @@ export const module1RateLimiting: CourseModule = {
       pitfall:
         'Confundirlo con Rate Limiting por usuario: si 10.000 usuarios legítimos envían 1 req/s cada uno, ninguno viola su cuota, pero el backend igual colapsa sin Load Shedding.',
     },
+    {
+      term: 'Death Spiral (Muerte en Cascada por Sobrecarga)',
+      definition:
+        'Efecto dominó donde 1 instancia saturada (>90% CPU) muere por OOM o Liveness Probe timeout; el Load Balancer reparte su tráfico entre las N-1 sobrevivientes, disparando su CPU y tumbando toda la flota en segundos.',
+      pitfall:
+        'En un War Room, intentar SOLO "agregar más instancias" sin acotar primero el Rate Limit por instancia pierde la carrera contra el cold-start (45–90s) mientras las instancias vivas mueren en cascada.',
+    },
+    {
+      term: 'Techo Operativo de CPU (60% / Headroom HPA)',
+      definition:
+        'Umbral objetivo antes del "codo" no-lineal de saturación (65%–75% CPU) que deja margen para que el HPA escale nuevas instancias, absorba pausas GC y soporte la pérdida de 1–2 nodos sin colapsar.',
+      pitfall:
+        'Dimensionar un Rate Limit apuntando al 90%–95% de CPU es fatal: por teoría de colas (1/(1-ρ)), pasar del 60% al 90% multiplica por 4× el tiempo de espera en cola y dispara timeouts.',
+    },
   ],
   formulas: [
     {
@@ -83,6 +98,34 @@ export const module1RateLimiting: CourseModule = {
       ],
       insight:
         'Si B=10 tokens, r=5 req/s y llega tráfico sostenido de lambda=10 req/s, la cubeta se agota exactamente en 10/(10-5) = 2 segundos; a partir de ahí el 50% de las peticiones reciben 429.',
+    },
+    {
+      id: 'cpu-based-rate-limit',
+      name: 'Cálculo de War Room: Rate Limit por Instancia según CPU (Techo 60%) e Instancias Necesarias',
+      latex: 'c_{\\text{req}} = \\frac{U_{\\text{obs}} - U_{\\text{base}}}{\\lambda_{\\text{inst}}}, \\quad R_{\\text{inst}} = \\left\\lfloor \\lambda_{\\text{inst}} \\cdot \\frac{U_{\\text{target}} - U_{\\text{base}}}{U_{\\text{obs}} - U_{\\text{base}}} \\cdot S \\right\\rfloor, \\quad N_{\\text{req}} = \\left\\lceil \\frac{\\lambda_{\\text{pico}}}{R_{\\text{inst}}} \\right\\rceil',
+      meaning:
+        'A partir de una medición real en zona saludable (CPU < 70%), calcula el costo marginal de CPU por req/s (c_req) y deriva el Rate Limit máximo por instancia (R_inst) para NO cruzar el 60% de CPU (antes de escalado HPA), más las instancias necesarias para un pico.',
+      variables: [
+        { symbol: '\\lambda_{inst}', description: 'Tráfico observado por instancia (λ_total / N_activas) en el instante de la medición.' },
+        { symbol: 'U_{obs}', description: 'CPU promedio observada por instancia (ej. 48%). Ideal medir en zona lineal (<70%).' },
+        { symbol: 'U_{base}', description: 'CPU en reposo / overhead del pod sin tráfico (OS, agente métricas, GC base: típico 5%–10%).' },
+        { symbol: 'U_{target}', description: 'Límite objetivo de CPU por instancia (ej. 60% antes de disparar auto-scaling).' },
+        { symbol: 'S', description: 'Factor de seguridad por desbalanceo de LB, GC y mezcla de endpoints (típico 0.85–0.90).' },
+      ],
+      insight:
+        'Ejemplo real: si cada instancia atiende 300 req/s al 48% de CPU (con 8% base), el CPU útil es 40% → c_req = 40/300 = 0.133% CPU por req/s. Para techo de 60% (52% útil): R_inst = 300 × (52/40) = 390 req/s; con S=0.90 → 351 req/s por instancia. Para absorber un pico de 3.200 req/s sin pasar de 60% CPU necesitas ceil(3200 / 351) = 10 instancias!',
+    },
+    {
+      id: 'mm1-cpu-knee',
+      name: 'Curva de Colas M/M/1: Por qué 60% CPU es Sano y 90% Colapsa la Instancia',
+      latex: 'W_{\\text{cola}} \\propto \\frac{1}{1 - \\rho} \\quad\\Longrightarrow\\quad \\rho=0.60 \\Rightarrow 2.5\\times, \\quad \\rho=0.90 \\Rightarrow 10\\times, \\quad \\rho=0.95 \\Rightarrow 20\\times',
+      meaning:
+        'La latencia por espera de CPU NO crece linealmente con el uso de CPU (ρ): a partir del ~70% entra en el codo exponencial donde los hilos se amontonan, la memoria sube (Ley de Little) y fallan los liveness probes.',
+      variables: [
+        { symbol: '\\rho', description: 'Utilización de CPU (0 a 1). Al 60% aún hay 40% de headroom para ráfagas y arranque de HPA.' },
+      ],
+      insight:
+        'Mantener el Rate Limit por instancia acotado al ~60% de CPU deja margen suficiente para que el HPA detecte carga y levante nuevos pods ANTES de entrar en la espiral de muerte.',
     },
   ],
   poeChallenges: [
@@ -122,6 +165,24 @@ export const module1RateLimiting: CourseModule = {
       explanation:
         'Esa es precisamente la ventaja y el riesgo de Token Bucket: absorbe ráfagas cortas (bursts) gracias a la reserva B sin penalizar al usuario, pero converge estrictamente a la tasa r en régimen sostenido.',
     },
+    {
+      id: 'poe-rl-3',
+      title: 'War Room Real: ¿Agregar instancias primero o activar Rate Limit al 60% CPU primero?',
+      setup:
+        'En el Laboratorio 3D cambia a la pestaña "2. War Room 3D: CPU 60% & Muerte en Cascada" (4 instancias sanas, sin límite por instancia) y pulsa "Disparar Pico 2.5× (Incidente!)".',
+      predictQuestion:
+        'Cuando el tráfico salta de golpe a 2.600 req/s y las 4 instancias suben a >92% CPU empezando a morir una por una, ¿qué ocurre si SOLO pulsas "+ Agregar Instancias" sin activar el Rate Limit por instancia?',
+      options: [
+        'Las nuevas instancias arrancan en 0ms y resuelven la caída inmediatamente sin perder ningún pod.',
+        'Mientras las nuevas instancias pasan por cold-start/warmup, las viejas mueren en cascada (Death Spiral) traspasando su carga a las sobrevivientes hasta provocar 100% de caída; en cambio, activar PRIMERO el Rate Limit seguro (60% CPU) frena la hemorragia al instante mientras escalan las nuevas.',
+        'El Rate Limit por instancia aumenta el consumo de CPU al 100% y empeora el incidente.',
+      ],
+      correctIndex: 1,
+      observeInstruction:
+        'En el modo War Room 3D: primero prueba disparar el pico SIN rate limit viendo el efecto dominó rojo de pods muriendo aunque intentes agregar instancias; luego pulsa "Reiniciar Incidente", dispara el pico y aplica primero "🎯 Aplicar Límite Seguro 60% CPU" y después "+ Agregar Instancias".',
+      explanation:
+        'Principio fundamental de Google SRE (Cap. 22): el escalado de instancias tarda decenas de segundos (boot + JIT + readiness), mientras que la muerte en cascada toma segundos. El Rate Limit por instancia al 60% CPU estabiliza inmediatamente el goodput (HTTP 200 sanos + 429 controlados) comprando el tiempo necesario para que los nuevos pods entren en servicio.',
+    },
   ],
   deepDiveSections: [
     {
@@ -148,6 +209,19 @@ export const module1RateLimiting: CourseModule = {
       paragraphs: [
         'Rechazar con HTTP 500 o 503 confunde a los clientes y dispara reintentos agresivos que agravan la congestión. El estándar RFC 6585 establece 429 Too Many Requests junto con Retry-After y cabeceras informativas (RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset).',
         'Además, limitar solo por dirección IP rompe a clientes corporativos o redes móviles detrás de NAT compartido (CGNAT). Diseña claves compuestas según contexto: api_key / tenant_id para tráfico autenticado, IP + fingerprint o ruta para tráfico anónimo, y límites diferenciados por costo de endpoint (cost-based rate limiting en GraphQL o APIs de LLM por tokens).',
+      ],
+    },
+    {
+      title: '4. Matemáticas de War Room: Rate Limit por Instancia según CPU (60%) vs Escalar Instancias',
+      paragraphs: [
+        'En incidentes reales de producción (War Rooms) suele surgir un debate tenso: "¿Agregamos más instancias o bajamos/activamos el Rate Limit por instancia?". La respuesta experta no es "uno u otro", sino entender la matemática exacta que conecta tráfico (λ), CPU por instancia y el ORDEN temporal correcto de ambas acciones.',
+        'Paso 1 — Mide el costo marginal de CPU por req/s en zona lineal (CPU < 70%): nunca extrapoles desde una instancia ya saturada al 98% (ahí el GC y context-switching distorsionan la métrica). Si con 6 instancias recibiendo 1.800 req/s (λ_inst = 300 req/s c/u) la CPU está en 48% y en reposo sin tráfico consume 8% (U_base), entonces cada 1 req/s cuesta c_req = (48 - 8) / 300 = 0.133% CPU. Para no cruzar tu techo de 60% (52% de CPU útil disponible sobre el 8% base), el techo teórico es 52 / 0.133 = 390 req/s por instancia. Aplicando un factor de seguridad S = 0.90 (por skew del Load Balancer y variación entre endpoints), tu Rate Limit seguro por instancia es R_inst = 351 req/s.',
+        'Paso 2 — ¿Por qué 60% y cómo rompe la Espiral de la Muerte?: Al 60% de CPU tienes 40% de margen para que el HPA escale nuevas réplicas sin entrar en el codo exponencial de latencia M/M/1 (1/(1-ρ)). Sin un límite local R_inst por instancia, cuando una sola instancia cruza >90% CPU y muere (por OOM o fallo de Liveness Probe), las N-1 sobrevivientes absorben su tráfico instantáneamente, cruzan también el 95% y mueren en efecto dominó más rápido de lo que el auto-scaler puede levantar pods nuevos.',
+      ],
+      bulletPoints: [
+        'Regla de oro del War Room (Orden 1 → 2): (1) PRIMERO fija o reduce el Rate Limit por instancia a R_inst (techo 60% CPU) — efecto en <5 segundos, detiene la muerte de instancias devolviendo 429 controlados al excedente mientras el resto responde 200 OK rápido; (2) SEGUNDO escala instancias hasta N_req = ceil(λ_pico / R_inst) (+ 15–20% extra para tolerancia N+1).',
+        'Trampa silenciosa del Liveness Probe: nunca configures un Liveness Probe que dependa de queries lentas o se bloquee bajo alta CPU; si Kubernetes mata una instancia solo por estar sobrecargada, dispara la Espiral de la Muerte. Usa Startup/Readiness probes limpios y Load Shedding local.',
+        'Rate Limit por instancia vs Global: si el límite es por instancia (ej. Envoy local_ratelimit = 350 req/s en cada pod), escalar de 6 a 12 pods duplica automáticamente tu capacidad global de 2.100 a 4.200 req/s sin tener que recalibrar Redis en medio del incendio!',
       ],
     },
   ],
@@ -408,6 +482,22 @@ return { allowed, tokens, retry_after }`,
         'Las tasas por minuto no controlan el pico de concurrencia simultánea cuando las peticiones son lentas. Por la Ley de Little, 10 peticiones lentas en paralelo bloquean workers preciosos; por eso Stripe combina Request Rate Limiter con Concurrent Requests Limiter.',
       sourceId: 'stripe-rate-limiters',
     },
+    {
+      id: 'q-rl-4',
+      bloomLevel: 'Aplicar',
+      prompt:
+        'En un War Room observas que cada instancia atiende 200 req/s con 45% de CPU (y en reposo sin tráfico usa 5% de CPU base). Quieres fijar un Rate Limit por instancia para no superar el 60% de CPU (aplicando factor de seguridad S = 0.90) y necesitas absorber un pico total de 2.400 req/s. ¿Qué valores eliges?',
+      options: [
+        'R_inst ≈ 247 req/s por instancia y escalar al menos a N = 10 instancias (ceil(2400 / 247) = 10).',
+        'R_inst = 600 req/s por instancia porque aún queda 55% de CPU libre, y bastan 4 instancias.',
+        'R_inst = 200 req/s y bajar a 2 instancias para ahorrar CPU.',
+        'Desactivar el rate limit y esperar a que el HPA escale cuando llegue al 95% de CPU.',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Cálculo paso a paso: CPU útil observada = 45% - 5% = 40% para 200 req/s → costo marginal c_req = 40/200 = 0.20% CPU por req/s. CPU útil hasta 60% = 60% - 5% = 55% → techo teórico = 55 / 0.20 = 275 req/s. Con factor de seguridad S = 0.90 → R_inst = floor(275 × 0.90) = 247 req/s por instancia. Para 2.400 req/s: ceil(2400 / 247) = 10 instancias sanas.',
+      sourceId: 'google-sre-cascading',
+    },
   ],
   flashcards: [
     {
@@ -434,6 +524,14 @@ return { allowed, tokens, retry_after }`,
       whyItMatters: 'Miles de usuarios cumpliendo su cuota individual aún pueden tumbar tu clúster sin Load Shedding.',
       tags: ['resiliencia', 'aws', 'stripe'],
     },
+    {
+      id: 'fc-rl-4',
+      moduleId: 'rate-limiting',
+      front: '¿Cómo calculas en un War Room el Rate Limit seguro por instancia (R_inst) para no cruzar 60% CPU y qué debes hacer primero cuando mueren pods?',
+      back: '1) Fórmula: R_inst = floor(λ_inst · ((U_target - U_base) / (U_obs - U_base)) · S), con S≈0.90 y N_req = ceil(λ_pico / R_inst). 2) Orden en War Room: PRIMERO limitar R_inst por instancia para frenar la muerte en cascada (Death Spiral) en <5s; SEGUNDO escalar instancias hasta N_req mientras las vivas sobreviven.',
+      whyItMatters: 'Evita que el efecto dominó mate tus pods más rápido de lo que el auto-scaler puede arrancar reemplazos.',
+      tags: ['war-room', 'cpu', 'capacity-planning'],
+    },
   ],
-  sourceIds: ['stripe-rate-limiters', 'cloudflare-rate-limiting', 'rfc-6585', 'aws-load-shedding'],
+  sourceIds: ['stripe-rate-limiters', 'cloudflare-rate-limiting', 'rfc-6585', 'aws-load-shedding', 'google-sre-cascading'],
 };

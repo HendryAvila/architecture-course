@@ -123,3 +123,70 @@ export function cellBlastRadiusRatio(cellCount: number): number {
   return 1 / cellCount;
 }
 
+/**
+ * War Room Capacity Math: Marginal CPU cost (% CPU per req/s) in the linear operating zone (<70% CPU)
+ * c_req = (U_obs - U_base) / lambda_inst
+ */
+export function cpuCostPerRps(
+  observedCpuPct: number,
+  baseCpuPct: number,
+  observedRpsPerInstance: number
+): number {
+  if (observedRpsPerInstance <= 0) return 0;
+  const activeCpu = Math.max(0.5, observedCpuPct - baseCpuPct);
+  return activeCpu / observedRpsPerInstance;
+}
+
+/**
+ * War Room Capacity Math: Safe per-instance Rate Limit to keep CPU <= targetCpuPct (e.g. 60% HPA threshold)
+ * R_inst = floor(lambda_inst * ((U_target - U_base) / (U_obs - U_base)) * safetyFactor)
+ */
+export function safeRateLimitPerInstance(
+  observedRpsPerInstance: number,
+  observedCpuPct: number,
+  targetCpuPct: number,
+  baseCpuPct = 8,
+  safetyFactor = 0.9
+): number {
+  const cReq = cpuCostPerRps(observedCpuPct, baseCpuPct, observedRpsPerInstance);
+  if (cReq <= 0) return 0;
+  const availableCpu = Math.max(1, targetCpuPct - baseCpuPct);
+  return Math.max(1, Math.floor((availableCpu / cReq) * safetyFactor));
+}
+
+/**
+ * Predicts instance CPU% for a given rpsPerInst, including non-linear GC/context-switch knee above 70% CPU
+ */
+export function estimatedInstanceCpuPct(
+  rpsPerInstance: number,
+  baseCpuPct: number,
+  costPerRps: number
+): number {
+  const linearCpu = baseCpuPct + Math.max(0, rpsPerInstance) * costPerRps;
+  if (linearCpu <= 70) return Math.min(100, linearCpu);
+  // Non-linear overhead (GC pressure, lock contention, thread context switching) above 70% knee
+  const excess = linearCpu - 70;
+  return Math.min(100, 70 + excess * 1.45 + 0.018 * excess * excess);
+}
+
+/**
+ * Required healthy instances to absorb a peak total RPS while respecting per-instance safe rate limit
+ */
+export function requiredInstancesForPeak(
+  peakTotalRps: number,
+  safeRpsPerInstance: number
+): number {
+  if (safeRpsPerInstance <= 0) return 1;
+  return Math.max(1, Math.ceil(peakTotalRps / safeRpsPerInstance));
+}
+
+/**
+ * M/M/1 Queueing Theory latency amplification factor: 1 / (1 - rho)
+ * Explains why latency stays gentle up to ~60% utilization (2.5x) and explodes past 85-95% (6.7x - 20x)
+ */
+export function queueLatencyMultiplier(utilizationRho: number): number {
+  const clamped = Math.max(0, Math.min(0.98, utilizationRho));
+  return 1 / (1 - clamped);
+}
+
+

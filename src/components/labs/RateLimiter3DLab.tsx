@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox, Line } from '@react-three/drei';
 import * as THREE from 'three';
-import { Zap } from 'lucide-react';
+import { Flame, Layers, Zap } from 'lucide-react';
 import { LabCanvasShell, TelemetryMetric } from './LabCanvasShell';
 import { Label3D } from './Label3D';
+import { WarRoomCpu3DLab } from './WarRoomCpu3DLab';
 import { slidingWindowCounterEstimate } from '../../lib/formulas';
 
 type RateLimitAlgo = 'token-bucket' | 'sliding-window' | 'fixed-window';
@@ -462,7 +463,7 @@ const RateLimiterScene: React.FC<SceneProps> = ({
   );
 };
 
-export const RateLimiter3DLab: React.FC = () => {
+const RateLimiterAlgorithmsLab: React.FC = () => {
   const [algo, setAlgo] = useState<RateLimitAlgo>('token-bucket');
   const [arrivalRate, setArrivalRate] = useState(5);
   const [refillRate, setRefillRate] = useState(4);
@@ -669,5 +670,57 @@ export const RateLimiter3DLab: React.FC = () => {
         simRef={simRef}
       />
     </LabCanvasShell>
+  );
+};
+
+type RateLimiterLabMode = 'algorithms' | 'war-room';
+
+export const RateLimiter3DLab: React.FC = () => {
+  const [mode, setMode] = useState<RateLimiterLabMode>('algorithms');
+
+  return (
+    <div className="space-y-4">
+      {/* Lab Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/75 p-2.5 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMode('algorithms')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              mode === 'algorithms'
+                ? 'border border-cyan-400/60 bg-cyan-500/20 text-cyan-200 shadow-sm'
+                : 'border border-slate-700/80 bg-slate-800/60 text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            1. Algoritmos (Token / Sliding / Fixed)
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMode('war-room')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              mode === 'war-room'
+                ? 'border border-orange-400/60 bg-orange-500/20 text-orange-200 shadow-sm'
+                : 'border border-slate-700/80 bg-slate-800/60 text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <Flame className="h-3.5 w-3.5 text-orange-400" />
+            2. War Room 3D: CPU 60% & Muerte en Cascada
+            <span className="rounded bg-amber-500/25 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-amber-300">
+              Incidente Real
+            </span>
+          </button>
+        </div>
+
+        <span className="hidden text-[11px] text-slate-400 lg:inline">
+          {mode === 'algorithms'
+            ? 'Mecánica de borde: cubeta, ventanas y ráfagas'
+            : 'Cálculo de capacidad CPU 60% + Rate Limit por instancia vs Escalar'}
+        </span>
+      </div>
+
+      {mode === 'algorithms' ? <RateLimiterAlgorithmsLab /> : <WarRoomCpu3DLab />}
+    </div>
   );
 };
